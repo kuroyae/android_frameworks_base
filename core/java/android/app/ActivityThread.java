@@ -6736,7 +6736,7 @@ public final class ActivityThread extends ClientTransactionHandler
                         pifService.spoofProvider();
                     }
                     if (pifService.isSpoofSignatureEnabled()) {
-                        pifService.spoofSignature();
+                        pifService.spoofSignature(data.processName);
                     }
                 }
             }

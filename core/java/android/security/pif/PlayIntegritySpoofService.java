@@ -185,7 +185,11 @@ public final class PlayIntegritySpoofService {
     private volatile boolean mSpoofProps = true;
     private volatile boolean mSpoofProvider = false;
     private volatile boolean mSpoofSignature = false;
-    private volatile boolean mSpoofVendingBuild = true;
+    // Replaces the old all-or-nothing "spoofVendingBuild" boolean. This now matches
+    // upstream PlayIntegrityFork semantics: "0"/empty = disabled (default), "1"/"true" =
+    // spoof the configured FINGERPRINT field only, or any other value = use that literal
+    // string as a custom FINGERPRINT to serve to Play Store instead of the DroidGuard one.
+    private volatile String mSpoofVendingFinger = "0";
     private volatile boolean mSpoofVendingSdk = false;
     private volatile boolean mSpoofPhotos = false;
     private volatile boolean mDebug = false;
@@ -268,7 +272,7 @@ public final class PlayIntegritySpoofService {
         mSpoofProps = true;
         mSpoofProvider = false;
         mSpoofSignature = false;
-        mSpoofVendingBuild = true;
+        mSpoofVendingFinger = "0";
         mSpoofVendingSdk = false;
         mDebug = false;
         mDeviceInitialSdkInt = "";
@@ -381,8 +385,18 @@ public final class PlayIntegritySpoofService {
             case "spoofSignature":
                 mSpoofSignature = "1".equals(value) || "true".equalsIgnoreCase(value);
                 break;
+            case "spoofVendingFinger":
+                mSpoofVendingFinger = value;
+                break;
             case "spoofVendingBuild":
-                mSpoofVendingBuild = "1".equals(value) || "true".equalsIgnoreCase(value);
+                // Deprecated key from before this service matched upstream's
+                // FINGERPRINT-only vending spoof. Only honored as a fallback if
+                // spoofVendingFinger hasn't already been set by this config.
+                if ("0".equals(mSpoofVendingFinger)
+                        && ("1".equals(value) || "true".equalsIgnoreCase(value))) {
+                    Log.w(TAG, "spoofVendingBuild is deprecated, treating as spoofVendingFinger=1");
+                    mSpoofVendingFinger = "1";
+                }
                 break;
             case "spoofVendingSdk":
                 mSpoofVendingSdk = "1".equals(value) || "true".equalsIgnoreCase(value);
@@ -513,13 +527,17 @@ public final class PlayIntegritySpoofService {
         if (!mConfigLoaded) return;
 
         if (isVending) {
-            if (mSpoofVendingBuild) {
-                for (Map.Entry<String, String> entry : mBuildFields.entrySet()) {
-                    spoofField(entry.getKey(), entry.getValue(), "PS");
-                }
-            } else if (mSpoofVendingSdk) {
+            // Spoofing the SDK level replaces the FINGERPRINT spoof for Play Store.
+            if (mSpoofVendingSdk) {
                 spoofSdkInt();
+                return;
             }
+            String vendingFingerprint = resolveVendingFingerprint();
+            if (vendingFingerprint == null) {
+                if (mVerboseLogs > 0) Log.d(TAG, "Vending FINGERPRINT spoofing disabled");
+                return;
+            }
+            spoofField("FINGERPRINT", vendingFingerprint, "PS");
             return;
         }
 
@@ -617,7 +635,38 @@ public final class PlayIntegritySpoofService {
     private static native boolean nativeSpoofProperties(
             String[] keys, String[] values, boolean debug);
 
-    public void spoofSignature() {
+    /**
+     * Resolves the FINGERPRINT value that should be spoofed to the Play Store
+     * (com.android.vending) process, based on the spoofVendingFinger setting.
+     * Returns null if vending fingerprint spoofing is disabled.
+     *
+     * spoofVendingFinger may be:
+     *   "0" / "false" / empty -> disabled (default)
+     *   "1" / "true"          -> use the same FINGERPRINT configured for DroidGuard
+     *   anything else          -> treated as a literal custom FINGERPRINT value
+     */
+    private String resolveVendingFingerprint() {
+        String setting = mSpoofVendingFinger;
+        if (setting == null || setting.isEmpty()
+                || "0".equals(setting) || "false".equalsIgnoreCase(setting)) {
+            return null;
+        }
+        if ("1".equals(setting) || "true".equalsIgnoreCase(setting)) {
+            return mBuildFields.get("FINGERPRINT");
+        }
+        return setting;
+    }
+
+    /**
+     * Applies signature spoofing. Must be called with the current process name so
+     * this can be skipped for Play Store (com.android.vending); signature spoofing
+     * is only meaningful, and only safe, for DroidGuard's package-info checks.
+     */
+    public void spoofSignature(String processName) {
+        if (isVending(processName)) {
+            if (mVerboseLogs > 0) Log.d(TAG, "Signature spoofing skipped for Vending");
+            return;
+        }
         if (!mSpoofSignature || mSignatureSpoofed) return;
 
         Signature spoofedSignature = new Signature(Base64.decode(ROM_SIGNATURE_DATA, Base64.DEFAULT));
