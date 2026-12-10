@@ -372,6 +372,10 @@ public final class AttestationUtils {
     }
 
     public static int getOsVersion() {
+        // Track the (spoofed) platform release so the attested OS version matches the
+        // build the device reports rather than the real SDK level.
+        Integer fromRelease = osVersionFromRelease(Build.VERSION.RELEASE);
+        if (fromRelease != null) return fromRelease;
         switch (Build.VERSION.SDK_INT) {
             case Build.VERSION_CODES.Q: return 100000;
             case Build.VERSION_CODES.R: return 110000;
@@ -382,6 +386,16 @@ public final class AttestationUtils {
             case 35: return 150000; // VANILLA_ICE_CREAM
             default: return (Build.VERSION.SDK_INT - 20) * 10000;
         }
+    }
+
+    private static Integer osVersionFromRelease(String release) {
+        if (release == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("^(\\d{1,2})(?:\\.(\\d{1,2}))?").matcher(release.trim());
+        if (!m.find()) return null;
+        int major = Integer.parseInt(m.group(1));
+        int minor = m.group(2) != null ? Integer.parseInt(m.group(2)) : 0;
+        return major < 1 || major > 99 ? null : major * 10000 + minor * 100;
     }
 
     public static int getAttestVersion() {
