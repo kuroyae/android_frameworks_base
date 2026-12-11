@@ -399,12 +399,15 @@ public final class AttestationUtils {
     }
 
     public static int getAttestVersion() {
-        final int sdkVersion = getSdkAttestVersion();
         final int halVersion = getKeyMintAidlVersion();
-        if (halVersion > 0 && sdkVersion >= 100) {
-            return Math.min(sdkVersion, halVersion * 100);
+        if (halVersion > 0) {
+            return Math.min(getSdkAttestVersion(), halVersion * 100);
         }
-        return sdkVersion;
+        // Legacy Keymaster HIDL backend (no KeyMint AIDL HAL): report its
+        // pre-KeyMint attestation version so the key is read as Keymaster, not a
+        // modern KeyMint whose crypto contract (MGF1 digests, etc.) the TEE
+        // cannot honour.
+        return 4;
     }
 
     public static int getKeymasterVersion() {
@@ -449,7 +452,7 @@ public final class AttestationUtils {
                         + ", runtime=" + running + ", effective=" + detected);
                 return detected;
             }
-            Log.w(TAG, "KeyMint HAL version unavailable; using Android SDK fallback");
+            Log.w(TAG, "KeyMint HAL version unavailable; assuming legacy Keymaster");
             return -1;
         }
     }
