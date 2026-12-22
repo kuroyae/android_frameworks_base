@@ -208,6 +208,7 @@ class AppLockManagerService(
                     }
                     mutex.withLock {
                         if (config.removePackageFromMap(packageName)) {
+                            HiddenAppPolicy.publish(userId, config.getAppLockHiddenAppList())
                             withContext(Dispatchers.IO) {
                                 config.write()
                             }
@@ -749,6 +750,10 @@ class AppLockManagerService(
                 if (!config.hidePackage(packageName, hide)) {
                     return@withLock
                 }
+                HiddenAppPolicy.publish(actualUserId, config.getAppLockHiddenAppList())
+                if (hide) {
+                    notificationManagerInternal.clearHiddenNotifications(packageName, actualUserId)
+                }
                 withContext(Dispatchers.IO) {
                     config.write()
                 }
@@ -861,6 +866,9 @@ class AppLockManagerService(
                     config.read()
                     biometricUnlocker.biometricsAllowed = config.biometricsAllowed
                     verifyPackagesLocked(config)
+                    val hidden = config.getAppLockHiddenAppList()
+                    HiddenAppPolicy.publish(userId, hidden)
+                    hidden.forEach { notificationManagerInternal.clearHiddenNotifications(it, userId) }
                 }
             }
         }
@@ -1133,17 +1141,9 @@ class AppLockManagerService(
             }
             return runBlocking {
                 val actualUserId = getActualUserId(userId, "getHiddenPackages")
-                val config = mutex.withLock {
-                    userConfigMap[actualUserId] ?: run {
-                        Slog.e(TAG, "Config unavailable for user $userId")
-                        return@runBlocking emptySet()
-                    }
+                mutex.withLock {
+                    userConfigMap[actualUserId]?.getAppLockHiddenAppList()?.toSet() ?: emptySet()
                 }
-                val list = config.getAppLockHiddenAppList()
-                logD {
-                    "data list = $list"
-                }
-                list.toSet()
             }
         }
     }

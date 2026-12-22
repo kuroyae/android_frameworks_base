@@ -48,6 +48,8 @@ public interface NotificationManagerInternal {
 
     void cleanupHistoryFiles();
 
+    void clearHiddenNotifications(String pkg, int userId);
+
     void updateSecureNotifications(String pkg, boolean isContentSecure,
         boolean isBubbleUpSuppressed, int userId);
 }

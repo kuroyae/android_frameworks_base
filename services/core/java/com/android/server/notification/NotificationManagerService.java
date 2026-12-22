@@ -299,6 +299,7 @@ import com.android.server.LocalServices;
 import com.android.server.SystemService;
 import com.android.server.UiThread;
 import com.android.server.app.AppLockManagerServiceInternal;
+import com.android.server.app.HiddenAppPolicy;
 import com.android.server.lights.LightsManager;
 import com.android.server.lights.LogicalLight;
 import com.android.server.notification.ManagedServices.ManagedServiceInfo;
@@ -6503,6 +6504,24 @@ public class NotificationManagerService extends SystemService {
             mHistoryManager.cleanupHistoryFiles();
         }
 
+        @Override
+        public void clearHiddenNotifications(String pkg, int userId) {
+            mHandler.post(() -> {
+                synchronized (mNotificationLock) {
+                    for (NotificationRecord record : mNotificationList) {
+                        StatusBarNotification sbn = record.getSbn();
+                        if (sbn.getUserId() == userId && pkg.equals(sbn.getPackageName())
+                                && HiddenAppPolicy.suppress(userId, pkg, sbn.getNotification())) {
+                            NotificationManagerService.this.cancelNotification(
+                                    MY_UID, MY_PID, pkg, sbn.getTag(), sbn.getId(),
+                                    0, FLAG_FOREGROUND_SERVICE, false, userId,
+                                    REASON_PACKAGE_BANNED, null);
+                        }
+                    }
+                }
+            });
+        }
+
         public void updateSecureNotifications(String pkg, boolean isContentSecure,
                 boolean isBubbleUpSuppressed, int userId) {
             mHandler.post(() -> updateSecureNotificationsInternal(pkg, isContentSecure,
@@ -7163,6 +7182,10 @@ public class NotificationManagerService extends SystemService {
             return false;
         }
 
+        if (HiddenAppPolicy.suppress(userId, pkg, n)) {
+            return false;
+        }
+
         // blocked apps
         boolean isBlocked = !areNotificationsEnabledForPackageInt(pkg, uid);
         synchronized (mNotificationLock) {
@@ -7679,6 +7702,8 @@ public class NotificationManagerService extends SystemService {
 
                     final StatusBarNotification n = r.getSbn();
                     final Notification notification = n.getNotification();
+                    // The app may have been hidden after enqueue.
+                    if (HiddenAppPolicy.suppress(n.getUserId(), pkg, notification)) return;
                     boolean isCallNotificationAndCorrectStyle = isCallNotification
                             && notification.isStyle(Notification.CallStyle.class);
 

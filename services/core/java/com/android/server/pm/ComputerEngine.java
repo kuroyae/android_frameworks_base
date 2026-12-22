@@ -133,6 +133,7 @@ import com.android.server.pm.parsing.PackageInfoUtils;
 import com.android.server.pm.parsing.pkg.AndroidPackage;
 import com.android.server.pm.parsing.pkg.AndroidPackageUtils;
 import com.android.server.pm.permission.PermissionManagerServiceInternal;
+import com.android.server.app.HiddenAppPolicy;
 import com.android.server.pm.pkg.PackageStateInternal;
 import com.android.server.pm.pkg.PackageStateUtils;
 import com.android.server.pm.pkg.PackageUserStateInternal;
@@ -601,6 +602,13 @@ public class ComputerEngine implements Computer {
                     list, false, originalIntent, resolvedType, filterCallingUid);
         }
 
+        if (!resolveForStart && Intent.ACTION_MAIN.equals(intent.getAction())
+                && intent.hasCategory(Intent.CATEGORY_LAUNCHER) && restrictAppList(filterCallingUid)) {
+            list = new ArrayList<>(list);
+            list.removeIf(r -> r.activityInfo != null
+                    && r.activityInfo.applicationInfo.uid != filterCallingUid
+                    && HiddenAppPolicy.contains(userId, r.activityInfo.packageName));
+        }
         return skipPostResolution ? list : applyPostResolutionFilter(
                 list, instantAppPkgName, allowDynamicSplits, filterCallingUid,
                 resolveForStart, userId, intent);
@@ -1888,6 +1896,21 @@ public class ComputerEngine implements Computer {
         return getInstalledPackagesBody(flags, userId, callingUid);
     }
 
+    private boolean restrictAppList(int uid) {
+        if (!UserHandle.isApp(uid)) return false;
+        Object caller = mSettings.getSettingBase(UserHandle.getAppId(uid));
+        if (caller instanceof PackageStateInternal) {
+            return !((PackageStateInternal) caller).isSystem();
+        }
+        if (caller instanceof SharedUserSetting) {
+            for (PackageStateInternal pkg : ((SharedUserSetting) caller).getPackageStates()) {
+                if (pkg.isSystem()) return false;
+            }
+            return true;
+        }
+        return false;
+    }
+
     protected ParceledListSlice<PackageInfo> getInstalledPackagesBody(long flags, int userId,
             int callingUid) {
         // writer
@@ -1955,6 +1978,10 @@ public class ComputerEngine implements Computer {
                     list.addAll(mApexManager.getInactivePackages());
                 }
             }
+        }
+        if (restrictAppList(callingUid)) {
+            list.removeIf(info -> info.applicationInfo != null && info.applicationInfo.uid != callingUid
+                    && HiddenAppPolicy.contains(userId, info.packageName));
         }
         return new ParceledListSlice<>(list);
     }
@@ -4848,6 +4875,10 @@ public class ComputerEngine implements Computer {
             }
         }
 
+        if (restrictAppList(callingUid)) {
+            list.removeIf(info -> info.uid != callingUid
+                    && HiddenAppPolicy.contains(userId, info.packageName));
+        }
         return list;
     }
 
