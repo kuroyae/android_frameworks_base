@@ -907,6 +907,7 @@ public class PackageManagerService implements PackageSender, TestUtilityService 
             TimeUnit.DAYS.toMillis(7); /* 7 days */
 
     final UserManagerService mUserManager;
+    final ArrowAppVisibility mArrowAppVisibility = new ArrowAppVisibility();
 
     final UserNeedsBadgingCache mUserNeedsBadging;
 
@@ -4085,6 +4086,7 @@ public class PackageManagerService implements PackageSender, TestUtilityService 
             }
             mReleaseOnSystemReady = null;
         }
+        mArrowAppVisibility.start(mContext, mHandler, mUserManager, mDefaultAppProvider);
         mSystemReady = true;
         ContentObserver co = new ContentObserver(mHandler) {
             @Override
@@ -4294,6 +4296,7 @@ public class PackageManagerService implements PackageSender, TestUtilityService 
             mAppsFilter.onUserDeleted(userId);
         }
         mInstantAppRegistry.onUserRemoved(userId);
+        mHandler.post(() -> mArrowAppVisibility.removeUser(userId));
     }
 
     /**

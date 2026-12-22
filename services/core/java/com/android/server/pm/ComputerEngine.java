@@ -2843,6 +2843,10 @@ public class ComputerEngine implements Computer {
         if (isCallerSameApp(ps.getPackageName(), callingUid)) {
             return false;
         }
+        final SettingBase callingPs = mSettings.getSettingBase(UserHandle.getAppId(callingUid));
+        if (mService.mArrowAppVisibility.shouldFilter(userId, callingUid, callingPs, ps)) {
+            return true;
+        }
         if (callerIsInstantApp) {
             // both caller and target are both instant, but, different applications, filter
             if (ps.getUserStateOrDefault(userId).isInstantApp()) {
@@ -2876,8 +2880,6 @@ public class ComputerEngine implements Computer {
             return !mInstantAppRegistry.isInstantAccessGranted(
                     userId, UserHandle.getAppId(callingUid), ps.getAppId());
         }
-        int appId = UserHandle.getAppId(callingUid);
-        final SettingBase callingPs = mSettings.getSettingBase(appId);
         return mAppsFilter.shouldFilterApplication(this, callingUid, callingPs, ps, userId);
     }
 

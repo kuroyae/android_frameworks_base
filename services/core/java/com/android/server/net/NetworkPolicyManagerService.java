@@ -1088,6 +1088,8 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
                         }
                     });
 
+            new ArrowNetworkRestriction(mContext, mHandler, mConnManager).start();
+
             // tell systemReady() that the service has been initialized
             initCompleteSignal.countDown();
         } finally {
