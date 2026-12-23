@@ -45,6 +45,7 @@ public final class AttestationUtils {
     private static volatile boolean sBootKeyFallback;
     private static volatile boolean sBootHashFallback;
     private static volatile int sKeyMintAidlVersion;
+    private static volatile int sKeymasterHidlVersion;
 
     private AttestationUtils() {}
 
@@ -248,7 +249,9 @@ public final class AttestationUtils {
     }
 
     private static byte[] extractBootHashFromTee() {
-        final String alias = "trickystore_attestation_key";
+        // Processes sharing a UID share keystore aliases, so a fixed one could be deleted
+        // by another process halfway through the probe.
+        final String alias = "trickystore_attestation_key-" + java.util.UUID.randomUUID();
         KeyStore ks = null;
         try {
             ks = KeyStore.getInstance("AndroidKeyStore");
@@ -363,6 +366,10 @@ public final class AttestationUtils {
     }
 
     public static int getOsVersion() {
+        // Follow the release this process reports, so a PIF-spoofed DroidGuard attests the
+        // same OS version as its Build fields.
+        Integer fromRelease = osVersionFromRelease(Build.VERSION.RELEASE);
+        if (fromRelease != null) return fromRelease;
         switch (Build.VERSION.SDK_INT) {
             case Build.VERSION_CODES.Q: return 100000;
             case Build.VERSION_CODES.R: return 110000;
@@ -375,18 +382,138 @@ public final class AttestationUtils {
         }
     }
 
+    private static Integer osVersionFromRelease(String release) {
+        if (release == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("^(\\d{1,2})(?:\\.(\\d{1,2}))?").matcher(release.trim());
+        if (!m.find()) return null;
+        int major = Integer.parseInt(m.group(1));
+        int minor = m.group(2) != null ? Integer.parseInt(m.group(2)) : 0;
+        return major < 1 || major > 99 ? null : major * 10000 + minor * 100;
+    }
+
     public static int getAttestVersion() {
         final int sdkVersion = getSdkAttestVersion();
         final int halVersion = getKeyMintAidlVersion();
         if (halVersion > 0 && sdkVersion >= 100) {
             return Math.min(sdkVersion, halVersion * 100);
         }
+        // Keymaster HIDL device without a KeyMint HAL: report the attestation version that
+        // HAL really has, not a KeyMint one guessed from the SDK level.
+        if (halVersion < 1) {
+            final int keymaster = getKeymasterHidlVersion();
+            if (keymaster >= 40) return keymaster == 40 ? 3 : 4;
+            if (keymaster >= 30) return 2;
+        }
         return sdkVersion;
     }
 
     public static int getKeymasterVersion() {
         int attestVersion = getAttestVersion();
+        if (attestVersion < 100) {
+            final int keymaster = getKeymasterHidlVersion();
+            // KeyDescription encodes Keymaster 3.0 as 3, but 4.0 and 4.1 as 4 and 41.
+            if (keymaster > 0) return keymaster == 41 ? 41 : keymaster / 10;
+        }
         return attestVersion == 4 ? 41 : attestVersion;
+    }
+
+    /** 41, 40 or 30 for the default Keymaster HIDL HAL, or -1 when there is none. */
+    private static int getKeymasterHidlVersion() {
+        int cached = sKeymasterHidlVersion;
+        if (cached != 0) return cached;
+        synchronized (AttestationUtils.class) {
+            cached = sKeymasterHidlVersion;
+            if (cached != 0) return cached;
+            int detected = findVintfKeymasterHidlVersion();
+            if (detected < 1) detected = findDeclaredKeymasterHidlVersion();
+            sKeymasterHidlVersion = detected > 0 ? detected : -1;
+            return sKeymasterHidlVersion;
+        }
+    }
+
+    private static int findVintfKeymasterHidlVersion() {
+        try {
+            String[] entries = VintfObject.getHalNamesAndVersions();
+            if (entries == null) return -1;
+            int best = -1;
+            for (String entry : entries) {
+                if (entry == null) continue;
+                String prefix = "android.hardware.keymaster@";
+                if (!entry.startsWith(prefix)) continue;
+                String ver = entry.substring(prefix.length());
+                if (ver.startsWith("4.1")) best = Math.max(best, 41);
+                else if (ver.startsWith("4.0")) best = Math.max(best, 40);
+                else if (ver.startsWith("3.0")) best = Math.max(best, 30);
+            }
+            return best;
+        } catch (RuntimeException | LinkageError e) {
+            return -1;
+        }
+    }
+
+    private static int findDeclaredKeymasterHidlVersion() {
+        final String[] dirs = {
+                "/vendor/etc/vintf", "/odm/etc/vintf",
+                "/system/etc/vintf", "/system_ext/etc/vintf"
+        };
+        int best = -1;
+        for (String dir : dirs) {
+            best = Math.max(best,
+                    readKeymasterHidlFromManifest(new File(dir, "manifest.xml")));
+            File[] fragments = new File(dir, "manifest").listFiles();
+            if (fragments == null) continue;
+            for (File fragment : fragments) {
+                if (fragment.isFile() && fragment.getName().endsWith(".xml")) {
+                    best = Math.max(best, readKeymasterHidlFromManifest(fragment));
+                }
+            }
+        }
+        return best;
+    }
+
+    private static int readKeymasterHidlFromManifest(File file) {
+        if (!file.isFile()) return -1;
+        int best = -1;
+        try (FileInputStream stream = new FileInputStream(file)) {
+            XmlPullParser parser = Xml.newPullParser();
+            parser.setInput(stream, "UTF-8");
+            boolean inKmHal = false;
+            String halName = null;
+            int ver = -1;
+            for (int event = parser.getEventType(); event != XmlPullParser.END_DOCUMENT;
+                    event = parser.next()) {
+                if (event == XmlPullParser.START_TAG) {
+                    String tag = parser.getName();
+                    if ("hal".equals(tag)) {
+                        String format = parser.getAttributeValue(null, "format");
+                        inKmHal = format == null || "hidl".equals(format);
+                        halName = null;
+                        ver = -1;
+                    } else if (inKmHal && "name".equals(tag)) {
+                        String text = parser.nextText().trim();
+                        if (halName == null) halName = text;
+                    } else if (inKmHal && "version".equals(tag)) {
+                        String v = parser.nextText().trim();
+                        if ("4.1".equals(v)) ver = Math.max(ver, 41);
+                        else if ("4.0".equals(v)) ver = Math.max(ver, 40);
+                        else if ("3.0".equals(v)) ver = Math.max(ver, 30);
+                    } else if (inKmHal && "fqname".equals(tag)) {
+                        String fq = parser.nextText().trim();
+                        if (fq.startsWith("@4.1::")) ver = Math.max(ver, 41);
+                        else if (fq.startsWith("@4.0::")) ver = Math.max(ver, 40);
+                        else if (fq.startsWith("@3.0::")) ver = Math.max(ver, 30);
+                    }
+                } else if (event == XmlPullParser.END_TAG && "hal".equals(parser.getName())) {
+                    if (inKmHal && "android.hardware.keymaster".equals(halName) && ver > 0) {
+                        best = Math.max(best, ver);
+                    }
+                    inKmHal = false;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return best;
     }
 
     private static int getSdkAttestVersion() {

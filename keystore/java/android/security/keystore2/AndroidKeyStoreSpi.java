@@ -263,8 +263,8 @@ public class AndroidKeyStoreSpi extends KeyStoreSpi {
     private static Certificate[] hackCertificateChainIfNeeded(
             String alias, Certificate[] chain) {
         if (chain == null || chain.length == 0
-                || "TrickyStoreTeeCheck".equals(alias)
-                || "trickystore_attestation_key".equals(alias)) {
+                || (alias != null && (alias.startsWith("TrickyStoreTeeCheck")
+                        || alias.startsWith("trickystore_attestation_key")))) {
             return chain;
         }
         if (sInHack.get()) {

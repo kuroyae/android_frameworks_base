@@ -699,7 +699,8 @@ public class TrickyStoreService {
     }
 
     private boolean checkTeeBroken() {
-        final String alias = "TrickyStoreTeeCheck";
+        // Unique per probe: processes sharing a UID (like the GMS ones) share aliases.
+        final String alias = "TrickyStoreTeeCheck-" + java.util.UUID.randomUUID();
         KeyStore ks = null;
         try {
             ks = KeyStore.getInstance("AndroidKeyStore");
