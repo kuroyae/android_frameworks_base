@@ -139,7 +139,7 @@ class InvControlGridBinder(
     private var bluetoothTransientPending: Boolean? = null
     private var lastResizedToken: String? = null
     @Volatile
-    private var cachedDataUsageSubtitle: String = "Unavailable"
+    private var cachedDataUsageSubtitle: String? = null
     @Volatile
     private var cachedDataUsageActive: Boolean = false
     private var lastDataUsageQueryMs: Long = 0L
@@ -219,6 +219,9 @@ class InvControlGridBinder(
                 else -> 0
             }
             val shouldAnimate = animate && lastMode != -1 && lastMode != selected
+            if (lastMode != selected) {
+                slots.forEachIndexed { idx, slot -> slot.isSelected = idx == selected }
+            }
             lastMode = selected
 
             val night = InvStyleHelper.isNightMode(context)
@@ -381,6 +384,16 @@ class InvControlGridBinder(
             val spotTarget = actionView
             val spotBody = pill?.body ?: circle?.launchRoot
             InvStyleHelper.attachCosSpotLight(spotTarget, spotBody, config.tileSpotlight)
+            describe(active, title, subtitle)
+        }
+
+        private fun describe(active: Boolean, title: String, subtitle: String) {
+            val controlName = squareKey?.let { InvControlId.fromName(it) }
+                ?.let { context.getString(it.titleRes) }
+            actionView?.contentDescription = InvAccessibility.describe(controlName, title)
+            actionView?.stateDescription = subtitle.ifBlank {
+                context.getString(if (active) R.string.switch_bar_on else R.string.switch_bar_off)
+            }
         }
     }
 
@@ -1744,27 +1757,18 @@ class InvControlGridBinder(
             }
         }
 
-        val refreshTile: () -> Unit = {
+        fun render(state: QSTile.State) {
+            describeTile(clickTarget, tile, state)
             renderTileState(
-                tile, tile.state, bodyView, icon, label, summary, divider, isWide,
+                tile, state, bodyView, icon, label, summary, divider, isWide,
                 config.isTileSquare(tile.tileSpec), chipView, lottieView
             )
         }
-        val cb = QSTile.Callback { state ->
-            handler.post {
-                renderTileState(
-                    tile, state, bodyView, icon, label, summary, divider, isWide,
-                    config.isTileSquare(tile.tileSpec), chipView, lottieView
-                )
-            }
-        }
-        tileHolders.add(TileHolder(tile, cb, refreshTile))
+        val cb = QSTile.Callback { state -> handler.post { render(state) } }
+        tileHolders.add(TileHolder(tile, cb) { render(tile.state) })
         tile.addCallback(cb)
         tile.setListening(this, listening)
-        renderTileState(
-            tile, tile.state, bodyView, icon, label, summary, divider, isWide,
-            config.isTileSquare(tile.tileSpec), chipView, lottieView
-        )
+        render(tile.state)
         InvStyleHelper.attachCosSpotLight(clickTarget, bodyView, config.tileSpotlight)
 
         if (editMode) {
@@ -1777,6 +1781,24 @@ class InvControlGridBinder(
                 true
             }
         }
+    }
+
+    /** Labels are hidden in Quick QS, so the name and state have to be set on the tile itself. */
+    private fun describeTile(view: View, tile: QSTile, state: QSTile.State) {
+        val name = state.contentDescription?.takeIf { it.isNotBlank() }
+            ?: state.label
+            ?: tile.tileSpec
+        val stateName = context.getString(
+            when (state.state) {
+                Tile.STATE_ACTIVE -> R.string.switch_bar_on
+                Tile.STATE_UNAVAILABLE -> R.string.tile_unavailable
+                else -> R.string.switch_bar_off
+            }
+        )
+        view.contentDescription = name
+        view.stateDescription = InvAccessibility.describe(
+            stateName, state.stateDescription, state.secondaryLabel
+        )
     }
 
     private fun renderTileState(
@@ -1799,9 +1821,9 @@ class InvControlGridBinder(
         val secondaryText = if (summaryView != null) {
             state.secondaryLabel?.toString()?.takeIf { it.isNotBlank() }
                 ?: when (tileState) {
-                    Tile.STATE_ACTIVE -> if (tile.tileSpec == "bt") "" else "On"
-                    Tile.STATE_UNAVAILABLE -> "Unavailable"
-                    else -> "Off"
+                    Tile.STATE_ACTIVE -> if (tile.tileSpec == "bt") "" else context.getString(R.string.switch_bar_on)
+                    Tile.STATE_UNAVAILABLE -> context.getString(R.string.tile_unavailable)
+                    else -> context.getString(R.string.switch_bar_off)
                 }
         } else null
         val renderKey = "${tile.tileSpec}:${tileState}:${isWide}:$square:${config.visualStyleSignature()}:$labelText:$secondaryText:${state.icon}:${uiNightMode()}"
@@ -2073,7 +2095,7 @@ class InvControlGridBinder(
             surface.apply(
                 active = false,
                 iconRes = controlId.iconRes,
-                title = controlId.title,
+                title = context.getString(controlId.titleRes),
                 subtitle = if (colSpan >= 2) "2×1" else "1×1",
                 showSubtitle = false
             )
@@ -2574,7 +2596,7 @@ class InvControlGridBinder(
                         lastResizedToken = token
                         InvQsBanner.show(
                             controlView,
-                            "${controlId.title}: ${finalSize.cols}×${finalSize.rows}",
+                            "${context.getString(controlId.titleRes)}: ${finalSize.cols}×${finalSize.rows}",
                             isError = false
                         )
                         onConfigChanged()
@@ -2675,7 +2697,7 @@ class InvControlGridBinder(
                         lastResizedToken = token
                         InvQsBanner.show(
                             cardView,
-                            "${controlId.title}: ${appliedSize.label}",
+                            "${context.getString(controlId.titleRes)}: ${appliedSize.label}",
                             isError = false
                         )
                         onConfigChanged()
@@ -2717,25 +2739,21 @@ class InvControlGridBinder(
         val title = when {
             isWifi -> {
                 val clean = wifiManager?.connectionInfo?.ssid?.removeSurrounding("\"")
-                if (!clean.isNullOrBlank() && clean != "<unknown ssid>") clean else "Wi-Fi"
+                if (!clean.isNullOrBlank() && clean != "<unknown ssid>") clean else context.getString(R.string.quick_settings_wifi_label)
             }
-            isCell -> telephonyManager?.networkOperatorName?.takeIf { it.isNotBlank() } ?: "Mobile Data"
-            else -> "Internet"
+            isCell -> telephonyManager?.networkOperatorName?.takeIf { it.isNotBlank() }
+                ?: context.getString(R.string.mobile_data)
+            else -> context.getString(R.string.quick_settings_internet_label)
         }
 
         val baseSubtitle = when {
-            isWifi -> "Connected"
-            isCell -> "Mobile data"
-            wifiEnabled || dataEnabled -> "Not connected"
+            isWifi -> context.getString(R.string.quick_settings_connected)
+            isCell -> context.getString(R.string.mobile_data)
+            wifiEnabled || dataEnabled -> context.getString(R.string.inv_qs_not_connected)
             else -> ""
         }
-        val subtitle = if (config.showDataUsage && connected &&
-            cachedDataUsageSubtitle != "Unavailable"
-        ) {
-            cachedDataUsageSubtitle
-        } else {
-            baseSubtitle
-        }
+        val usage = cachedDataUsageSubtitle.takeIf { config.showDataUsage && connected }
+        val subtitle = usage ?: baseSubtitle
 
         val iconRes = when {
             isWifi -> R.drawable.inv_ic_wifi
@@ -2757,10 +2775,16 @@ class InvControlGridBinder(
         val enabled = pending ?: realEnabled
         val connected = bluetoothController.isBluetoothConnected
         val deviceName = bluetoothController.connectedDeviceName
-        val title = if (connected && !deviceName.isNullOrBlank()) deviceName else "Bluetooth"
+        val title = if (connected && !deviceName.isNullOrBlank()) deviceName else context.getString(R.string.quick_settings_bluetooth_label)
         val subtitle = when {
-            pending != null -> if (pending) "Turning on..." else "Turning off..."
-            connected -> "Connected"
+            pending != null -> context.getString(
+                if (pending) {
+                    R.string.quick_settings_bluetooth_secondary_label_transient
+                } else {
+                    R.string.inv_qs_turning_off
+                }
+            )
+            connected -> context.getString(R.string.quick_settings_connected)
             else -> ""
         }
         binding.apply(enabled, R.drawable.inv_ic_bluetooth, title, subtitle)
@@ -2768,7 +2792,12 @@ class InvControlGridBinder(
 
     private fun refreshDataUsage() {
         val binding = controlBindings[InvControlId.DATA_USAGE] ?: return
-        binding.apply(cachedDataUsageActive, R.drawable.inv_ic_data_usage, "Data usage", cachedDataUsageSubtitle)
+        binding.apply(
+            cachedDataUsageActive,
+            R.drawable.inv_ic_data_usage,
+            context.getString(R.string.inv_qs_data_usage),
+            cachedDataUsageSubtitle ?: context.getString(R.string.tile_unavailable)
+        )
         queryNetworkUsageAsync()
     }
 
@@ -2788,10 +2817,12 @@ class InvControlGridBinder(
             }
             val active = info != null
             val subtitle = if (info != null) {
-                val prefix = if (isWifi) "Wi-Fi" else "Mobile"
+                val prefix = context.getString(
+                    if (isWifi) R.string.quick_settings_wifi_label else R.string.mobile_data
+                )
                 "$prefix · ${Formatter.formatShortFileSize(context, info.usageLevel)}"
             } else {
-                "Unavailable"
+                null
             }
             cachedDataUsageActive = active
             cachedDataUsageSubtitle = subtitle
@@ -2799,8 +2830,8 @@ class InvControlGridBinder(
                 controlBindings[InvControlId.DATA_USAGE]?.apply(
                     active,
                     R.drawable.inv_ic_data_usage,
-                    "Data usage",
-                    subtitle
+                    context.getString(R.string.inv_qs_data_usage),
+                    subtitle ?: context.getString(R.string.tile_unavailable)
                 )
                 if (config.showDataUsage) {
                     refreshInternet()
@@ -2820,11 +2851,11 @@ class InvControlGridBinder(
             status == BatteryManager.BATTERY_STATUS_FULL
         val iconRes = if (charging) R.drawable.inv_ic_battery_charging else R.drawable.inv_ic_battery_view
         val subtitle = when {
-            pct >= 0 && charging -> "$pct% · Charging"
+            pct >= 0 && charging -> context.getString(R.string.inv_qs_battery_charging, pct)
             pct >= 0 -> "$pct%"
-            else -> "Battery"
+            else -> ""
         }
-        binding.apply(charging, iconRes, "Battery", subtitle)
+        binding.apply(charging, iconRes, context.getString(R.string.battery), subtitle)
     }
 
     private fun refreshCustomBlocks() {
@@ -2860,23 +2891,23 @@ class InvControlGridBinder(
             binding.apply(
                 auto,
                 R.drawable.inv_ic_auto_brightness,
-                InvControlId.AUTO_BRIGHTNESS.title,
-                if (auto) "On" else "Off"
+                context.getString(InvControlId.AUTO_BRIGHTNESS.titleRes),
+                context.getString(if (auto) R.string.switch_bar_on else R.string.switch_bar_off)
             )
         }
         ringerPillBinding?.update(animate = true)
         controlBindings[InvControlId.RINGER]?.let { binding ->
             val mode = audioManager.ringerMode
             val (iconRes, sub) = when (mode) {
-                AudioManager.RINGER_MODE_VIBRATE -> R.drawable.inv_ic_vibrate to "Vibrate"
-                AudioManager.RINGER_MODE_SILENT -> R.drawable.inv_ic_notifications to "Silent"
-                else -> R.drawable.inv_ic_notifications to "Normal"
+                AudioManager.RINGER_MODE_VIBRATE -> R.drawable.inv_ic_vibrate to R.string.inv_qs_ringer_vibrate
+                AudioManager.RINGER_MODE_SILENT -> R.drawable.inv_ic_notifications to R.string.inv_qs_ringer_silent
+                else -> R.drawable.inv_ic_notifications to R.string.inv_qs_ringer_normal
             }
             binding.apply(
                 mode != AudioManager.RINGER_MODE_NORMAL,
                 iconRes,
-                InvControlId.RINGER.title,
-                sub
+                context.getString(InvControlId.RINGER.titleRes),
+                context.getString(sub)
             )
         }
         controlBindings[InvControlId.MUTE]?.let { binding ->
@@ -2884,8 +2915,8 @@ class InvControlGridBinder(
             binding.apply(
                 muted,
                 R.drawable.inv_ic_volume_off,
-                InvControlId.MUTE.title,
-                if (muted) "Muted" else "Active"
+                context.getString(InvControlId.MUTE.titleRes),
+                context.getString(if (muted) R.string.inv_qs_muted else R.string.inv_qs_not_muted)
             )
         }
     }
@@ -2896,8 +2927,8 @@ class InvControlGridBinder(
         binding.apply(
             measured != null,
             R.drawable.inv_ic_fps,
-            InvControlId.FPS_INFO.title,
-            measured ?: "Unavailable"
+            context.getString(InvControlId.FPS_INFO.titleRes),
+            measured ?: context.getString(R.string.tile_unavailable)
         )
     }
 
@@ -2982,7 +3013,15 @@ class InvControlGridBinder(
             AudioManager.RINGER_MODE_VIBRATE,
             AudioManager.RINGER_MODE_SILENT
         )
+        val modeNames = listOf(
+            R.string.inv_qs_ringer_normal,
+            R.string.inv_qs_ringer_vibrate,
+            R.string.inv_qs_ringer_silent
+        )
         binding.slots.forEachIndexed { idx, slot ->
+            slot.contentDescription = InvAccessibility.describe(
+                context.getString(R.string.inv_qs_ringer_mode), context.getString(modeNames[idx])
+            )
             slot.isClickable = !editMode
             slot.isFocusable = !editMode
             if (editMode) {

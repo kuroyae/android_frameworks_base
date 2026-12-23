@@ -300,6 +300,7 @@ class InvPanelSettingsSheet(
             options.forEach { (btn, value) ->
                 if (btn == null) return@forEach
                 val selected = (selectedValue == value)
+                btn.isSelected = selected
                 btn.background = android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.RECTANGLE
                     setColor(

@@ -47,7 +47,7 @@
             android:src="@drawable/inv_ic_edit"
             android:scaleType="centerInside"
             android:tint="@color/inv_icon_primary"
-            android:contentDescription="Edit"
+            android:contentDescription="@string/inv_qs_edit"
             android:layout_marginEnd="8.0dip" />
         <Space
             android:id="@+id/inv_header_spacer"
@@ -63,7 +63,7 @@
             android:clickable="true"
             android:layout_width="40.0dip"
             android:layout_height="40.0dip"
-            android:contentDescription="Settings"
+            android:contentDescription="@string/inv_qs_settings"
             android:layout_marginEnd="8.0dip">
             <ImageView
                 android:layout_width="fill_parent"
@@ -83,7 +83,7 @@
             android:src="@drawable/inv_ic_power_menu"
             android:scaleType="centerInside"
             android:tint="@color/inv_icon_primary"
-            android:contentDescription="Power menu" />
+            android:contentDescription="@string/accessibility_quick_settings_power_menu" />
     </LinearLayout>
     <FrameLayout
         android:id="@+id/header_edit"
@@ -106,7 +106,7 @@
             android:layout_width="wrap_content"
             android:layout_height="40.0dip"
             android:minWidth="132.0dip"
-            android:text="Panel settings"
+            android:text="@string/inv_qs_panel_settings"
             android:fontFamily="google-sans-medium"
             android:paddingStart="16.0dip"
             android:paddingEnd="16.0dip" />
@@ -120,7 +120,7 @@
             android:src="@drawable/inv_ic_restart_alt"
             android:scaleType="centerInside"
             android:tint="@color/inv_icon_primary"
-            android:contentDescription="Reset layout"
+            android:contentDescription="@string/inv_qs_reset_layout"
             android:layout_marginEnd="86.0dip" />
         <TextView
             android:textSize="14.0sp"
@@ -134,7 +134,7 @@
             android:layout_width="wrap_content"
             android:layout_height="40.0dip"
             android:minWidth="76.0dip"
-            android:text="Done"
+            android:text="@string/quick_settings_done"
             android:fontFamily="google-sans-medium"
             android:paddingStart="18.0dip"
             android:paddingEnd="18.0dip" />
@@ -155,7 +155,7 @@
             android:layout_height="fill_parent"
             android:layout_weight="1.0"
             android:gravity="center"
-            android:text="QS"
+            android:text="@string/inv_qs_tab_full"
             android:textSize="13.0sp"
             android:fontFamily="google-sans-medium"
             android:clickable="true"
@@ -166,7 +166,7 @@
             android:layout_height="fill_parent"
             android:layout_weight="1.0"
             android:gravity="center"
-            android:text="Quick QS"
+            android:text="@string/inv_qs_tab_quick"
             android:textSize="13.0sp"
             android:fontFamily="google-sans-medium"
             android:clickable="true"
@@ -201,7 +201,7 @@
                     android:layout_width="0.0dip"
                     android:layout_height="wrap_content"
                     android:layout_weight="1.0"
-                    android:text="Pinned"
+                    android:text="@string/inv_qs_pinned"
                     android:fontFamily="google-sans-medium" />
             </LinearLayout>
             <FrameLayout
@@ -236,7 +236,7 @@
                 android:visibility="gone"
                 android:layout_width="fill_parent"
                 android:layout_height="wrap_content"
-                android:text="Quick Tiles"
+                android:text="@string/inv_qs_quick_tiles"
                 android:fontFamily="google-sans-medium" />
             <FrameLayout
                 android:id="@+id/tiles_box"

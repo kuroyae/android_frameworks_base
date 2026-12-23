@@ -30,7 +30,7 @@
         android:layout_height="22dp"
         android:layout_gravity="top|start"
         android:background="@drawable/inv_bg_badge"
-        android:contentDescription="Remove"
+        android:contentDescription="@string/inv_qs_remove"
         android:padding="4dp"
         android:src="@drawable/inv_ic_remove"
         android:tint="@color/inv_edit_badge_icon_tint"
@@ -44,6 +44,6 @@
         android:layout_height="36dp"
         android:layout_gravity="end|center_vertical"
         android:background="@drawable/inv_bg_tile_resize_handle"
-        android:contentDescription="Resize control"
+        android:contentDescription="@string/inv_qs_resize"
         android:visibility="gone" />
 </FrameLayout>

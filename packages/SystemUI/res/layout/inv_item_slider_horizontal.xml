@@ -55,7 +55,7 @@
                     android:id="@+id/slider_title"
                     android:layout_width="fill_parent"
                     android:layout_height="wrap_content"
-                    android:text="Brightness"
+                    android:text="@string/inv_qs_brightness"
                     android:singleLine="true"
                     android:includeFontPadding="false"
                     android:fontFamily="google-sans-medium" />
@@ -88,7 +88,7 @@
         android:layout_height="22.0dip"
         android:src="@drawable/inv_ic_remove"
         android:tint="@color/inv_edit_badge_icon_tint"
-        android:contentDescription="Remove"
+        android:contentDescription="@string/inv_qs_remove"
         android:translationZ="0.0dip"
         android:elevation="0.0dip" />
     <View
@@ -98,5 +98,5 @@
         android:visibility="gone"
         android:layout_width="20.0dip"
         android:layout_height="36.0dip"
-        android:contentDescription="Resize slider" />
+        android:contentDescription="@string/inv_qs_resize" />
 </FrameLayout>

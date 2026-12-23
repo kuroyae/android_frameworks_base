@@ -37,7 +37,7 @@
             android:layout_height="20.0dip"
             android:src="@drawable/inv_ic_add"
             android:tint="@color/inv_edit_badge_icon_tint"
-            android:contentDescription="Add" />
+            android:contentDescription="@string/inv_qs_add" />
     </FrameLayout>
     <TextView
         android:textSize="14.0sp"

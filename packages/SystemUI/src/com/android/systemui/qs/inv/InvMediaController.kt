@@ -874,8 +874,8 @@ class InvMediaController(private val context: Context) {
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
         val validArt = art?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
 
-        val titleText = title ?: "Not Playing"
-        val artistText = artist ?: if (hasSession) "" else "No active media"
+        val titleText = title ?: context.getString(R.string.inv_qs_not_playing)
+        val artistText = artist ?: if (hasSession) "" else context.getString(R.string.inv_qs_no_media)
 
         // Skip the render entirely when nothing visible changed. The periodic 5s sync otherwise
         // re-applies backgrounds and resources on every tick, forcing a relayout of the media
@@ -917,6 +917,9 @@ class InvMediaController(private val context: Context) {
         )
         mediaNext?.setImageResource(
             if (isCosStyle) R.drawable.ic_coloros_media_next else R.drawable.inv_ic_skip_next
+        )
+        mediaPlay?.contentDescription = context.getString(
+            if (isPlaying) R.string.controls_media_button_pause else R.string.controls_media_button_play
         )
         mediaPlay?.setImageResource(
             when {
@@ -1008,8 +1011,9 @@ class InvMediaController(private val context: Context) {
             val isIdleCos = title == null
             if (isIdleCos) {
                 mediaTitle?.visibility = View.GONE
-                if (mediaArtist?.text?.toString() != "Not playing") {
-                    mediaArtist?.text = "Not playing"
+                val idleText = context.getString(R.string.inv_qs_not_playing)
+                if (mediaArtist?.text?.toString() != idleText) {
+                    mediaArtist?.text = idleText
                 }
                 mediaArtist?.visibility = View.VISIBLE
                 mediaArtist?.typeface = Typeface.create("google-sans-medium", Typeface.NORMAL)
@@ -1147,7 +1151,7 @@ class InvMediaController(private val context: Context) {
     private fun resolveOutputDeviceName(): String {
         val playbackInfo = activeController?.playbackInfo
         if (playbackInfo?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE) {
-            return "Cast"
+            return context.getString(R.string.inv_qs_output_cast)
         }
         return try {
             val devices = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
@@ -1159,9 +1163,9 @@ class InvMediaController(private val context: Context) {
                     it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
                     it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
             }
-            preferred?.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Speaker"
+            preferred?.productName?.toString()?.takeIf { it.isNotBlank() } ?: context.getString(R.string.inv_qs_output_speaker)
         } catch (_: Throwable) {
-            "Speaker"
+            context.getString(R.string.inv_qs_output_speaker)
         }
     }
 

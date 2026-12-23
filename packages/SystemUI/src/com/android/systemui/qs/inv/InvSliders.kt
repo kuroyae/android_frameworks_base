@@ -29,6 +29,7 @@ import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
@@ -40,8 +41,11 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.SeekBar
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.android.settingslib.RestrictedLockUtils
@@ -308,6 +312,7 @@ class InvSlidersController(private val context: Context) {
 
     private fun freezeForEdit(binding: SliderBinding) {
         binding.body.setOnTouchListener(null)
+        binding.body.accessibilityDelegate = null
         binding.body.setOnClickListener(null)
         binding.body.setOnLongClickListener(null)
         binding.body.isClickable = false
@@ -388,7 +393,12 @@ class InvSlidersController(private val context: Context) {
         val icon = view.findViewById<ImageView>(R.id.slider_icon) ?: return null
         val title = view.findViewById<TextView>(R.id.slider_title)
         val summary = view.findViewById<TextView>(R.id.slider_summary)
-        title?.text = if (isBrightness) "Brightness" else "Volume"
+        val name = context.getString(if (isBrightness) R.string.inv_qs_brightness else R.string.inv_qs_volume)
+        title?.text = name
+        body.contentDescription = name
+        icon.contentDescription = context.getString(
+            if (isBrightness) R.string.inv_qs_auto_brightness else R.string.inv_qs_mute_volume
+        )
         val flp = fill.layoutParams
         if (flp.width != ViewGroup.LayoutParams.MATCH_PARENT || flp.height != ViewGroup.LayoutParams.MATCH_PARENT) {
             flp.width = ViewGroup.LayoutParams.MATCH_PARENT
@@ -412,6 +422,51 @@ class InvSlidersController(private val context: Context) {
         )
     }
 
+    /** Lets accessibility services read and change the slider like a SeekBar. */
+    private fun sliderAccessibility(
+        binding: SliderBinding,
+        onFractionChanged: (fraction: Float, isFinal: Boolean) -> Unit
+    ) = object : View.AccessibilityDelegate() {
+
+        private fun current() =
+            if (binding.isBrightness) readBrightnessFraction() else readVolumeFraction()
+
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            val percent = (current() * 100f).roundToInt()
+            info.className = SeekBar::class.java.name
+            info.rangeInfo = AccessibilityNodeInfo.RangeInfo.obtain(
+                AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_PERCENT, 0f, 100f, percent.toFloat()
+            )
+            info.addAction(AccessibilityAction.ACTION_SET_PROGRESS)
+            if (percent < 100) info.addAction(AccessibilityAction.ACTION_SCROLL_FORWARD)
+            if (percent > 0) info.addAction(AccessibilityAction.ACTION_SCROLL_BACKWARD)
+        }
+
+        override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {
+            val steps = if (binding.isBrightness) BRIGHTNESS_STEPS else cachedMaxVolume.coerceAtLeast(1)
+            val target = when (action) {
+                AccessibilityAction.ACTION_SCROLL_FORWARD.id ->
+                    InvAccessibility.step(current(), steps, forward = true)
+                AccessibilityAction.ACTION_SCROLL_BACKWARD.id ->
+                    InvAccessibility.step(current(), steps, forward = false)
+                AccessibilityAction.ACTION_SET_PROGRESS.id -> {
+                    val key = AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE
+                    if (args == null || !args.containsKey(key)) return false
+                    (args.getFloat(key) / 100f).coerceIn(0f, 1f)
+                }
+                else -> return super.performAccessibilityAction(host, action, args)
+            }
+            val admin = if (binding.isBrightness) brightnessAdmin() else null
+            if (admin != null) {
+                showAdminDetails(admin)
+            } else {
+                onFractionChanged(target, true)
+            }
+            return true
+        }
+    }
+
     private fun attachSliderTouch(
         binding: SliderBinding,
         onFractionChanged: (fraction: Float, isFinal: Boolean) -> Unit
@@ -422,6 +477,8 @@ class InvSlidersController(private val context: Context) {
         var moved = false
         var admin: EnforcedAdmin? = null
 
+        binding.body.isScreenReaderFocusable = true
+        binding.body.accessibilityDelegate = sliderAccessibility(binding, onFractionChanged)
         binding.body.setOnTouchListener { v, event ->
             val span = if (binding.vertical) v.height else v.width
             if (span <= 0) return@setOnTouchListener false
@@ -516,6 +573,7 @@ class InvSlidersController(private val context: Context) {
         if (binding.lastPercent != percent) {
             binding.lastPercent = percent
             binding.summary?.text = "$percent%"
+            binding.body.stateDescription = "$percent%"
         }
 
         val onFill = when {
@@ -784,5 +842,9 @@ class InvSlidersController(private val context: Context) {
             refreshVolume()
         } catch (_: Throwable) {
         }
+    }
+
+    private companion object {
+        const val BRIGHTNESS_STEPS = 20
     }
 }

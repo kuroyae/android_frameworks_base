@@ -21,30 +21,31 @@ import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.os.UserHandle
 import android.provider.Settings
+import androidx.annotation.StringRes
 import com.android.systemui.R
 import kotlin.math.floor
 
 enum class InvControlId(
-    val title: String,
+    @StringRes val titleRes: Int,
     val iconRes: Int,
     val defaultWidthSpan: Int,
     val defaultHeightSpan: Int
 ) {
-    INTERNET("Internet", R.drawable.inv_ic_internet, 2, 1),
-    BLUETOOTH("Bluetooth", R.drawable.inv_ic_bluetooth, 2, 1),
-    MEDIA("Media player", R.drawable.inv_ic_music, 2, 2),
-    BRIGHTNESS_V("Vertical brightness", R.drawable.inv_ic_brightness, 1, 2),
-    VOLUME_V("Vertical volume", R.drawable.inv_ic_volume, 1, 2),
-    BRIGHTNESS_H("Horizontal brightness", R.drawable.inv_ic_brightness, 4, 1),
-    VOLUME_H("Horizontal volume", R.drawable.inv_ic_volume, 4, 1),
-    AUTO_BRIGHTNESS("Auto brightness", R.drawable.inv_ic_auto_brightness, 1, 1),
-    MUTE("Mute volume", R.drawable.inv_ic_volume_off, 1, 1),
-    RINGER("Ringer mode", R.drawable.ic_volume_ringer, 2, 1),
-    DATA_USAGE("Data usage", R.drawable.inv_ic_data_usage, 2, 1),
-    BATTERY_VIEW("Battery", R.drawable.inv_ic_battery_view, 2, 1),
-    FPS_INFO("FPS info", R.drawable.inv_ic_fps, 1, 1),
-    CUSTOM_NAME("Custom Name", R.drawable.inv_ic_arrow_logo, 2, 1),
-    CUSTOM_IMAGE("Custom image", R.drawable.inv_ic_image, 4, 2);
+    INTERNET(R.string.quick_settings_internet_label, R.drawable.inv_ic_internet, 2, 1),
+    BLUETOOTH(R.string.quick_settings_bluetooth_label, R.drawable.inv_ic_bluetooth, 2, 1),
+    MEDIA(R.string.inv_qs_media_player, R.drawable.inv_ic_music, 2, 2),
+    BRIGHTNESS_V(R.string.inv_qs_brightness_vertical, R.drawable.inv_ic_brightness, 1, 2),
+    VOLUME_V(R.string.inv_qs_volume_vertical, R.drawable.inv_ic_volume, 1, 2),
+    BRIGHTNESS_H(R.string.inv_qs_brightness_horizontal, R.drawable.inv_ic_brightness, 4, 1),
+    VOLUME_H(R.string.inv_qs_volume_horizontal, R.drawable.inv_ic_volume, 4, 1),
+    AUTO_BRIGHTNESS(R.string.inv_qs_auto_brightness, R.drawable.inv_ic_auto_brightness, 1, 1),
+    MUTE(R.string.inv_qs_mute_volume, R.drawable.inv_ic_volume_off, 1, 1),
+    RINGER(R.string.inv_qs_ringer_mode, R.drawable.ic_volume_ringer, 2, 1),
+    DATA_USAGE(R.string.inv_qs_data_usage, R.drawable.inv_ic_data_usage, 2, 1),
+    BATTERY_VIEW(R.string.battery, R.drawable.inv_ic_battery_view, 2, 1),
+    FPS_INFO(R.string.inv_qs_fps, R.drawable.inv_ic_fps, 1, 1),
+    CUSTOM_NAME(R.string.inv_qs_custom_name, R.drawable.inv_ic_arrow_logo, 2, 1),
+    CUSTOM_IMAGE(R.string.inv_qs_custom_image, R.drawable.inv_ic_image, 4, 2);
 
     companion object {
         fun fromName(name: String): InvControlId? = values().firstOrNull { it.name == name }

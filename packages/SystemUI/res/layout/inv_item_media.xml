@@ -74,7 +74,7 @@
                     android:layout_width="fill_parent"
                     android:layout_height="fill_parent"
                     android:scaleType="centerCrop"
-                    android:contentDescription="Media player"
+                    android:contentDescription="@string/inv_qs_media_player"
                     android:translationZ="0.0dip"
                     android:elevation="0.0dip" />
                 <com.android.systemui.animation.LaunchableFrameLayout
@@ -86,7 +86,7 @@
                     android:clickable="true"
                     android:layout_width="30.0dip"
                     android:layout_height="30.0dip"
-                    android:contentDescription="Media player">
+                    android:contentDescription="@string/inv_qs_media_player">
                     <ImageView
                         android:layout_gravity="center"
                         android:id="@+id/media_placeholder_icon"
@@ -112,14 +112,14 @@
                 android:clickable="true"
                 android:layout_width="36.0dip"
                 android:layout_height="36.0dip"
-                android:contentDescription="Audio output">
+                android:contentDescription="@string/inv_qs_audio_output">
                 <ImageView
                     android:id="@+id/media_output"
                     android:layout_width="20.0dip"
                     android:layout_height="20.0dip"
                     android:src="@drawable/inv_ic_speaker"
                     android:tint="@color/inv_media_full_art_control_foreground"
-                    android:contentDescription="Audio output" />
+                    android:contentDescription="@string/inv_qs_audio_output" />
                 <TextView
                     android:textSize="13.0sp"
                     android:textColor="@color/inv_media_full_art_title_text"
@@ -129,7 +129,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginLeft="6.0dip"
-                    android:text="Speaker"
+                    android:text="@string/inv_qs_output_speaker"
                     android:maxLines="1"
                     android:includeFontPadding="false"
                     android:fontFamily="google-sans-medium" />
@@ -147,7 +147,7 @@
                     android:id="@+id/media_title"
                     android:layout_width="fill_parent"
                     android:layout_height="wrap_content"
-                    android:text="Not Playing"
+                    android:text="@string/inv_qs_not_playing"
                     android:maxLines="1"
                     android:scrollHorizontally="true"
                     android:singleLine="true"
@@ -162,7 +162,7 @@
                     android:layout_width="fill_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="3.0dip"
-                    android:text="Unknown Artist"
+                    android:text="@string/inv_qs_unknown_artist"
                     android:maxLines="1"
                     android:scrollHorizontally="true"
                     android:singleLine="true"
@@ -241,7 +241,7 @@
                     android:layout_height="36.0dip"
                     android:src="@drawable/inv_ic_skip_previous"
                     android:tint="@color/inv_media_full_art_control_foreground"
-                    android:contentDescription="Previous" />
+                    android:contentDescription="@string/controls_media_button_prev" />
                 <ImageView
                     android:layout_gravity="center"
                     android:id="@+id/media_play"
@@ -251,7 +251,7 @@
                     android:layout_height="36.0dip"
                     android:src="@drawable/inv_ic_play"
                     android:tint="@color/inv_media_full_art_control_foreground"
-                    android:contentDescription="Play" />
+                    android:contentDescription="@string/controls_media_button_play" />
                 <ImageView
                     android:layout_gravity="center"
                     android:id="@+id/media_next"
@@ -261,7 +261,7 @@
                     android:layout_height="36.0dip"
                     android:src="@drawable/inv_ic_skip_next"
                     android:tint="@color/inv_media_full_art_control_foreground"
-                    android:contentDescription="Next" />
+                    android:contentDescription="@string/controls_media_button_next" />
                 <ImageView
                     android:layout_gravity="center"
                     android:id="@+id/media_shuffle"
@@ -272,7 +272,7 @@
                     android:layout_height="36.0dip"
                     android:src="@drawable/inv_ic_shuffle"
                     android:tint="@color/inv_media_full_art_control_foreground"
-                    android:contentDescription="Shuffle"
+                    android:contentDescription="@string/inv_qs_shuffle"
                     android:translationZ="0.0dip"
                     android:elevation="0.0dip" />
             </FrameLayout>
@@ -289,7 +289,7 @@
         android:layout_marginTop="0.0dip"
         android:src="@drawable/inv_ic_remove"
         android:tint="@color/inv_edit_badge_icon_tint"
-        android:contentDescription="Remove"
+        android:contentDescription="@string/inv_qs_remove"
         android:layout_marginStart="0.0dip"
         android:translationZ="0.0dip"
         android:elevation="0.0dip" />
@@ -304,7 +304,7 @@
         android:layout_marginBottom="0.0dip"
         android:src="@drawable/inv_ic_resize_corner"
         android:tint="@color/inv_edit_badge_icon_tint"
-        android:contentDescription="Resize media card"
+        android:contentDescription="@string/inv_qs_resize"
         android:layout_marginEnd="0.0dip"
         android:translationZ="0.0dip"
         android:elevation="0.0dip" />

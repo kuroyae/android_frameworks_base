@@ -84,7 +84,7 @@
         android:layout_height="22.0dip"
         android:src="@drawable/inv_ic_remove"
         android:tint="@color/inv_edit_badge_icon_tint"
-        android:contentDescription="Remove"
+        android:contentDescription="@string/inv_qs_remove"
         android:translationZ="0.0dip"
         android:elevation="0.0dip" />
     <View
@@ -94,5 +94,5 @@
         android:visibility="gone"
         android:layout_width="20.0dip"
         android:layout_height="36.0dip"
-        android:contentDescription="Resize tile" />
+        android:contentDescription="@string/inv_qs_resize" />
 </com.android.systemui.animation.LaunchableFrameLayout>

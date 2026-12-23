@@ -757,8 +757,10 @@ class InvQsPanelView @JvmOverloads constructor(
 
         val editQqs = isEditMode && editingQqsTab
         if (isEditMode) {
-            labelControls.text = if (editQqs) "Quick QS" else "Pinned"
-            labelTiles.text = "Quick Tiles"
+            labelControls.text = context.getString(
+                if (editQqs) R.string.inv_qs_tab_quick else R.string.inv_qs_pinned
+            )
+            labelTiles.setText(R.string.inv_qs_quick_tiles)
             controlsHeaderRow.visibility = View.VISIBLE
             labelControls.visibility = View.VISIBLE
             tilesColumn.visibility = if (editQqs) View.GONE else View.VISIBLE
@@ -909,6 +911,8 @@ class InvQsPanelView @JvmOverloads constructor(
                 icon.setImageDrawable(iconDrawable)
             }
             title.text = titleText
+            tileBody.contentDescription = context.getString(R.string.inv_qs_add_item, titleText)
+            btnAdd.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
 
             val action = View.OnClickListener { onAddClick() }
             tileBody.setOnClickListener(action)
@@ -957,12 +961,14 @@ class InvQsPanelView @JvmOverloads constructor(
         val inactiveControls = InvControlId.values().filter { !activeControls.contains(it) }
         if (inactiveControls.isNotEmpty()) {
             val pinnedDest = if (targetQqs) InvGridScope.QQS else InvGridScope.QS_PINNED
-            val (_, controlsGrid) = createCategorySection("Pinned Controllers")
+            val (_, controlsGrid) = createCategorySection(
+                context.getString(R.string.inv_qs_pinned_controls)
+            )
             inactiveControls.forEach { ctrlId ->
                 val token = InvPanelConfig.controlToken(ctrlId)
                 appendCatalogItem(
                     targetGrid = controlsGrid,
-                    titleText = ctrlId.title,
+                    titleText = context.getString(ctrlId.titleRes),
                     iconRes = ctrlId.iconRes
                 ) {
                     tryAddToken(token, pinnedDest)
@@ -978,7 +984,9 @@ class InvQsPanelView @JvmOverloads constructor(
         }
 
         val tilesDest = if (targetQqs) InvGridScope.QQS else InvGridScope.QS_TILES
-        val (tilesSection, tilesCatalogGrid) = createCategorySection("Quick Tiles")
+        val (tilesSection, tilesCatalogGrid) = createCategorySection(
+            context.getString(R.string.inv_qs_quick_tiles)
+        )
         tilesSection.visibility = View.GONE
 
         catalogLoader.loadAvailableTiles(host, activeTileSpecs) { entries ->
