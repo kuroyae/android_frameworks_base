@@ -319,8 +319,6 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
             "com.noshufou.android.su.elite",
             "com.thirdparty.superuser",
             "com.yellowes.su",
-            "me.weishu.kernelsu",
-            "me.bmax.apatch",
             "com.kingroot.kinguser",
             "com.kingo.root",
             "com.smedialink.oneclickroot",
@@ -363,14 +361,42 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
             "com.crdroid.",
             "io.chaldeaprjkt.",
             "org.lunaris.",
-            "com.arrow."
+            "com.arrow.",
+            "com.arrowos."
+    };
+
+    /**
+     * KernelSU, APatch and the managers forked from them. Test builds append a suffix such as
+     * ".pr" or ".dev" to these names.
+     */
+    private static final String[] ROOT_MANAGER_PACKAGES = {
+            "me.weishu.kernelsu",
+            "com.resukisu.resukisu", // BakaSU, formerly ReSukiSU
+            "com.sukisu.nova",
+            "com.sukisu.ultra",
+            "com.rifsxd.ksunext",
+            "com.twj.wksu",
+            "me.yuki.fina",
+            "me.bmax.apatch",
+            "me.yuki.folk"
     };
 
     public static boolean isHiddenPackage(@Nullable String packageName) {
         return packageName != null
                 && (ROOT_PACKAGES.contains(packageName)
                         || ROM_PACKAGES_EXACT.contains(packageName)
-                        || isRomPackage(packageName));
+                        || isRomPackage(packageName)
+                        || isRootManager(packageName));
+    }
+
+    private static boolean isRootManager(@NonNull String packageName) {
+        for (String name : ROOT_MANAGER_PACKAGES) {
+            if (packageName.startsWith(name) && (packageName.length() == name.length()
+                    || packageName.charAt(name.length()) == '.')) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isRomPackage(@NonNull String packageName) {
