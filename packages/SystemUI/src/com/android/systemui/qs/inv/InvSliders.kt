@@ -320,6 +320,7 @@ class InvSlidersController(private val context: Context) {
         binding.body.isClickable = false
         binding.body.isLongClickable = false
         binding.body.isFocusable = false
+        binding.icon.setOnTouchListener(null)
         binding.icon.setOnClickListener(null)
         binding.icon.setOnLongClickListener(null)
         binding.icon.isClickable = false
@@ -486,16 +487,17 @@ class InvSlidersController(private val context: Context) {
         binding.icon.setOnLongClickListener { binding.root.performLongClick() }
         binding.body.isScreenReaderFocusable = true
         binding.body.accessibilityDelegate = sliderAccessibility(binding, onFractionChanged)
-        binding.body.setOnTouchListener { v, event ->
-            val span = if (binding.vertical) v.height else v.width
-            if (span <= 0) return@setOnTouchListener false
+        val body = binding.body
+        val touchListener = View.OnTouchListener { v, event ->
+            val span = if (binding.vertical) body.height else body.width
+            if (span <= 0) return@OnTouchListener false
 
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                 admin = if (binding.isBrightness) brightnessAdmin() else null
             }
             admin?.let {
                 if (event.actionMasked == MotionEvent.ACTION_UP) showAdminDetails(it)
-                return@setOnTouchListener true
+                return@OnTouchListener true
             }
 
             when (event.actionMasked) {
@@ -508,8 +510,8 @@ class InvSlidersController(private val context: Context) {
                         readVolumeFraction()
                     }
                     gesture.down(event.x, event.y, value)
-                    v.removeCallbacks(longPress)
-                    v.postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
+                    body.removeCallbacks(longPress)
+                    body.postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
                     v.parent?.requestDisallowInterceptTouchEvent(true)
                     true
                 }
@@ -519,13 +521,20 @@ class InvSlidersController(private val context: Context) {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.parent?.requestDisallowInterceptTouchEvent(false)
-                    v.removeCallbacks(longPress)
+                    body.removeCallbacks(longPress)
+                    val iconTapped = v === binding.icon && gesture.isTap &&
+                        event.actionMasked == MotionEvent.ACTION_UP
                     gesture.up(event.x, event.y, span)?.let { onFractionChanged(it, true) }
+                    if (iconTapped) v.performClick()
                     true
                 }
                 else -> false
             }
         }
+        body.setOnTouchListener(touchListener)
+        // The icon is clickable, so it would otherwise keep drags that start on it from the slider.
+        // Only distances matter to the gesture, so the icon's own coordinates are fine.
+        binding.icon.setOnTouchListener(touchListener)
     }
 
     private fun updateFillAndText(binding: SliderBinding, fraction: Float) {

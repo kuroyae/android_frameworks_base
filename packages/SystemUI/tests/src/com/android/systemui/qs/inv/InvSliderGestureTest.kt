@@ -41,6 +41,25 @@ class InvSliderGestureTest : SysuiTestCase() {
     }
 
     @Test
+    fun isTap_untilDraggedLongPressedOrReleased() {
+        assertFalse(vertical.isTap)
+        vertical.down(10f, 80f, 0.5f)
+        assertTrue(vertical.isTap)
+        vertical.move(10f, 78f, 100)
+        assertTrue(vertical.isTap)
+        vertical.move(10f, 60f, 100)
+        assertFalse(vertical.isTap)
+
+        vertical.down(10f, 80f, 0.5f)
+        vertical.longPress()
+        assertFalse(vertical.isTap)
+
+        vertical.down(10f, 80f, 0.5f)
+        vertical.up(10f, 80f, 100)
+        assertFalse(vertical.isTap)
+    }
+
+    @Test
     fun drag_isRelativeToStartValue() {
         vertical.down(10f, 80f, 0.5f)
         assertEquals(0.7f, vertical.move(10f, 60f, 100)!!, DELTA)

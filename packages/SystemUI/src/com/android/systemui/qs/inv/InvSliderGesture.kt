@@ -29,6 +29,10 @@ internal class InvSliderGesture(private val vertical: Boolean, private val touch
     private var downY = 0f
     private var startValue = 0f
 
+    /** Whether the finger is down but has neither dragged nor long pressed the slider. */
+    val isTap: Boolean
+        get() = state == State.PRESSED
+
     fun down(x: Float, y: Float, value: Float) {
         state = State.PRESSED
         downX = x
