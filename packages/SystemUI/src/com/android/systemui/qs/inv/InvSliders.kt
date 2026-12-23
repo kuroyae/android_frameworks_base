@@ -60,9 +60,6 @@ import com.android.systemui.R
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.settings.UserTracker
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -114,10 +111,15 @@ class InvSlidersController(private val context: Context) {
     @Volatile
     private var lastAppliedVolumeStep = -1
 
-    private val pendingBrightnessWrite = AtomicReference<BrightnessWrite?>(null)
-    private val brightnessWorkerScheduled = AtomicInteger(0)
-    private val pendingVolumeStep = AtomicInteger(-1)
-    private val volumeWorkerScheduled = AtomicInteger(0)
+    private val brightnessWriter = InvLatestWriter<BrightnessWrite>(ipcExecutor) { work ->
+        displayManager?.setTemporaryBrightness(work.displayId, work.linear)
+        if (work.commit) {
+            displayManager?.setBrightness(work.displayId, work.linear)
+        }
+    }
+    private val volumeWriter = InvLatestWriter<Int>(ipcExecutor) { step ->
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0)
+    }
 
     private val iconOnAccent: Int
         get() = ContextCompat.getColor(context, R.color.inv_icon_on_accent)
@@ -471,12 +473,17 @@ class InvSlidersController(private val context: Context) {
         binding: SliderBinding,
         onFractionChanged: (fraction: Float, isFinal: Boolean) -> Unit
     ) {
-        var downX = 0f
-        var downY = 0f
-        var startFraction = 0f
-        var moved = false
+        // Kept on the view so that rebinding it does not interrupt a drag.
+        val gesture = binding.body.getTag(R.id.slider_icon) as? InvSliderGesture
+            ?: InvSliderGesture(binding.vertical, touchSlop).also {
+                binding.body.setTag(R.id.slider_icon, it)
+            }
+        val longPress = Runnable {
+            if (gesture.longPress()) binding.root.performLongClick()
+        }
         var admin: EnforcedAdmin? = null
 
+        binding.icon.setOnLongClickListener { binding.root.performLongClick() }
         binding.body.isScreenReaderFocusable = true
         binding.body.accessibilityDelegate = sliderAccessibility(binding, onFractionChanged)
         binding.body.setOnTouchListener { v, event ->
@@ -493,55 +500,27 @@ class InvSlidersController(private val context: Context) {
 
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    downX = event.x
-                    downY = event.y
-                    moved = false
-                    startFraction = if (binding.isBrightness) {
+                    val value = if (binding.isBrightness) {
                         cachedAutoBrightness = queryAutoBrightnessEnabled()
                         readBrightnessFraction()
                     } else {
                         refreshMaxVolume()
                         readVolumeFraction()
                     }
+                    gesture.down(event.x, event.y, value)
+                    v.removeCallbacks(longPress)
+                    v.postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
                     v.parent?.requestDisallowInterceptTouchEvent(true)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val delta = if (binding.vertical) {
-                        (downY - event.y) / span.toFloat()
-                    } else {
-                        (event.x - downX) / span.toFloat()
-                    }
-                    if (!moved && (abs(event.x - downX) > touchSlop || abs(event.y - downY) > touchSlop)) {
-                        moved = true
-                    }
-                    if (moved) {
-                        val next = (startFraction + delta).coerceIn(0f, 1f)
-                        onFractionChanged(next, false)
-                    }
+                    gesture.move(event.x, event.y, span)?.let { onFractionChanged(it, false) }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.parent?.requestDisallowInterceptTouchEvent(false)
-                    val target = if (moved) {
-                        val delta = if (binding.vertical) {
-                            (downY - event.y) / span.toFloat()
-                        } else {
-                            (event.x - downX) / span.toFloat()
-                        }
-                        (startFraction + delta).coerceIn(0f, 1f)
-                    } else {
-                        if (binding.vertical) {
-                            (1f - (event.y / span.toFloat())).coerceIn(0f, 1f)
-                        } else {
-                            (event.x / span.toFloat()).coerceIn(0f, 1f)
-                        }
-                    }
-                    if (event.actionMasked == MotionEvent.ACTION_UP) {
-                        onFractionChanged(target, true)
-                    } else if (moved) {
-                        onFractionChanged(target, true)
-                    }
+                    v.removeCallbacks(longPress)
+                    gesture.up(event.x, event.y, span)?.let { onFractionChanged(it, true) }
                     true
                 }
                 else -> false
@@ -692,49 +671,7 @@ class InvSlidersController(private val context: Context) {
         val max = cachedBrightnessMax
         val gamma = (GAMMA_SPACE_MIN + fraction * (GAMMA_SPACE_MAX - GAMMA_SPACE_MIN)).roundToInt()
         val linear = MathUtils.min(convertGammaToLinearFloat(gamma, min, max), max)
-        pendingBrightnessWrite.set(BrightnessWrite(context.displayId, linear, commit))
-        if (brightnessWorkerScheduled.compareAndSet(0, 1)) {
-            ipcExecutor.execute {
-                try {
-                    while (true) {
-                        val work = pendingBrightnessWrite.getAndSet(null) ?: break
-                        try {
-                            displayManager?.setTemporaryBrightness(work.displayId, work.linear)
-                            if (work.commit) {
-                                displayManager?.setBrightness(work.displayId, work.linear)
-                            }
-                        } catch (_: Throwable) {
-                        }
-                    }
-                } finally {
-                    brightnessWorkerScheduled.set(0)
-                    if (pendingBrightnessWrite.get() != null) {
-                        enqueueLatestBrightnessDrain()
-                    }
-                }
-            }
-        }
-    }
-
-    private fun enqueueLatestBrightnessDrain() {
-        if (brightnessWorkerScheduled.compareAndSet(0, 1)) {
-            ipcExecutor.execute {
-                try {
-                    while (true) {
-                        val work = pendingBrightnessWrite.getAndSet(null) ?: break
-                        try {
-                            displayManager?.setTemporaryBrightness(work.displayId, work.linear)
-                            if (work.commit) {
-                                displayManager?.setBrightness(work.displayId, work.linear)
-                            }
-                        } catch (_: Throwable) {
-                        }
-                    }
-                } finally {
-                    brightnessWorkerScheduled.set(0)
-                }
-            }
-        }
+        brightnessWriter.submit(BrightnessWrite(context.displayId, linear, commit))
     }
 
     private fun queryAutoBrightnessEnabled(): Boolean {
@@ -812,23 +749,7 @@ class InvSlidersController(private val context: Context) {
         val target = (fraction * max).roundToInt().coerceIn(0, max)
         if (target == lastAppliedVolumeStep) return
         lastAppliedVolumeStep = target
-        pendingVolumeStep.set(target)
-        if (volumeWorkerScheduled.compareAndSet(0, 1)) {
-            ipcExecutor.execute {
-                try {
-                    while (true) {
-                        val step = pendingVolumeStep.getAndSet(-1)
-                        if (step < 0) break
-                        try {
-                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0)
-                        } catch (_: Throwable) {
-                        }
-                    }
-                } finally {
-                    volumeWorkerScheduled.set(0)
-                }
-            }
-        }
+        volumeWriter.submit(target)
     }
 
     private fun toggleMuteVolume() {
