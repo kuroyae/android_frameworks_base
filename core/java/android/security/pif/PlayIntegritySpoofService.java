@@ -185,14 +185,8 @@ public final class PlayIntegritySpoofService {
     private volatile boolean mSpoofProps = true;
     private volatile boolean mSpoofProvider = false;
     private volatile boolean mSpoofSignature = false;
-    // "0"/"false": off, "1"/"true": the configured FINGERPRINT, anything else: that
-    // literal FINGERPRINT. Play Store only gets this one field.
-    private static final String DEFAULT_SPOOF_VENDING_FINGER = "1";
-    private volatile String mSpoofVendingFinger = DEFAULT_SPOOF_VENDING_FINGER;
-    // Whether the config being parsed set spoofVendingFinger itself.
-    private boolean mVendingFingerSet = false;
-    // 0: off, 1: report SDK 32 to Play Store, N > 1: report N. Never raises SDK_INT.
-    private volatile int mSpoofVendingSdk = 0;
+    private volatile boolean mSpoofVendingBuild = true;
+    private volatile boolean mSpoofVendingSdk = false;
     private volatile boolean mSpoofPhotos = false;
     private volatile boolean mDebug = false;
 
@@ -274,9 +268,8 @@ public final class PlayIntegritySpoofService {
         mSpoofProps = true;
         mSpoofProvider = false;
         mSpoofSignature = false;
-        mSpoofVendingFinger = DEFAULT_SPOOF_VENDING_FINGER;
-        mVendingFingerSet = false;
-        mSpoofVendingSdk = 0;
+        mSpoofVendingBuild = true;
+        mSpoofVendingSdk = false;
         mDebug = false;
         mDeviceInitialSdkInt = "";
 
@@ -294,10 +287,6 @@ public final class PlayIntegritySpoofService {
             String fingerprint = mBuildFields.get("FINGERPRINT");
             if (fingerprint != null && !fingerprint.isEmpty()) {
                 expandFingerprint(fingerprint);
-            }
-            if (TextUtils.isEmpty(mBuildFields.get("SECURITY_PATCH"))) {
-                String patch = securityPatchFromBuildId(mBuildFields.get("ID"));
-                if (patch != null) mBuildFields.put("SECURITY_PATCH", patch);
             }
 
             if (mBuildFields.isEmpty() && mSystemProps.isEmpty()) {
@@ -392,20 +381,11 @@ public final class PlayIntegritySpoofService {
             case "spoofSignature":
                 mSpoofSignature = "1".equals(value) || "true".equalsIgnoreCase(value);
                 break;
-            case "spoofVendingFinger":
-                if (value.isEmpty()) break;
-                mSpoofVendingFinger = value;
-                mVendingFingerSet = true;
-                break;
             case "spoofVendingBuild":
-                // Old key, only used when the config doesn't set spoofVendingFinger.
-                if (!mVendingFingerSet && !value.isEmpty()) {
-                    mSpoofVendingFinger = "1".equals(value) || "true".equalsIgnoreCase(value)
-                            ? "1" : "0";
-                }
+                mSpoofVendingBuild = "1".equals(value) || "true".equalsIgnoreCase(value);
                 break;
             case "spoofVendingSdk":
-                mSpoofVendingSdk = parseVendingSdk(value);
+                mSpoofVendingSdk = "1".equals(value) || "true".equalsIgnoreCase(value);
                 break;
             case "DEBUG":
                 mDebug = "1".equals(value) || "true".equalsIgnoreCase(value);
@@ -450,42 +430,10 @@ public final class PlayIntegritySpoofService {
             }
         }
     }
-
-    private static int parseVendingSdk(String value) {
-        if ("true".equalsIgnoreCase(value)) return 1;
-        try {
-            return Math.max(0, Integer.parseInt(value));
-        } catch (NumberFormatException e) {
-            return 0;
+    private static String resolveDeviceInitialSdk(String device, String configuredSdk) {
+        if (configuredSdk != null && !configuredSdk.isEmpty()) {
+            return configuredSdk;
         }
-    }
-
-    /**
-     * Security patch encoded in a build ID such as BP31.250610.004, as YYYY-MM-DD, or
-     * null when the ID doesn't carry a date.
-     */
-    static String securityPatchFromBuildId(String buildId) {
-        if (buildId == null) return null;
-        final int firstDot = buildId.indexOf('.');
-        final int secondDot = firstDot < 0 ? -1 : buildId.indexOf('.', firstDot + 1);
-        if (firstDot < 0 || secondDot != firstDot + 7) return null;
-        final String yymmdd = buildId.substring(firstDot + 1, secondDot);
-        for (int i = 0; i < yymmdd.length(); i++) {
-            final char c = yymmdd.charAt(i);
-            if (c < '0' || c > '9') return null;
-        }
-        final int month = Integer.parseInt(yymmdd.substring(2, 4));
-        final int day = Integer.parseInt(yymmdd.substring(4, 6));
-        if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-        return "20" + yymmdd.substring(0, 2) + "-" + yymmdd.substring(2, 4) + "-"
-                + yymmdd.substring(4, 6);
-    }
-
-    /**
-     * Launch SDK for the spoofed device. A known codename wins over the configured value,
-     * which is often a stale placeholder.
-     */
-    static String resolveDeviceInitialSdk(String device, String configuredSdk) {
         if (device != null) {
             switch (device) {
                 case "oriole":
@@ -524,12 +472,8 @@ public final class PlayIntegritySpoofService {
                     break;
             }
         }
-        if (configuredSdk != null && !configuredSdk.trim().isEmpty()) {
-            return configuredSdk.trim();
-        }
         return "32";
     }
-
     public static boolean isTargetProcess(String processName) {
         return DROIDGUARD_PACKAGE.equals(processName) || VENDING_PACKAGE.equals(processName);
     }
@@ -569,15 +513,12 @@ public final class PlayIntegritySpoofService {
         if (!mConfigLoaded) return;
 
         if (isVending) {
-            // Spoofing the SDK level replaces the FINGERPRINT spoof, it doesn't add to it.
-            if (mSpoofVendingSdk > 0) {
+            if (mSpoofVendingBuild) {
+                for (Map.Entry<String, String> entry : mBuildFields.entrySet()) {
+                    spoofField(entry.getKey(), entry.getValue(), "PS");
+                }
+            } else if (mSpoofVendingSdk) {
                 spoofSdkInt();
-                return;
-            }
-            String vendingFingerprint =
-                    resolveVendingFingerprint(mSpoofVendingFinger, mBuildFields.get("FINGERPRINT"));
-            if (vendingFingerprint != null) {
-                spoofField("FINGERPRINT", vendingFingerprint, "PS");
             }
             return;
         }
@@ -588,18 +529,6 @@ public final class PlayIntegritySpoofService {
         }
 
         reSpoofBuildFields();
-    }
-
-    /** FINGERPRINT to show Play Store, or null when that spoof is off. */
-    static String resolveVendingFingerprint(String setting, String configured) {
-        if (setting == null || setting.isEmpty()
-                || "0".equals(setting) || "false".equalsIgnoreCase(setting)) {
-            return null;
-        }
-        if ("1".equals(setting) || "true".equalsIgnoreCase(setting)) {
-            return configured;
-        }
-        return setting;
     }
 
     public void reSpoofBuildFields() {
@@ -716,33 +645,28 @@ public final class PlayIntegritySpoofService {
             if (mDebug) Log.d(TAG, "Couldn't clear PackageInfoCache: " + e);
         }
 
-        dropCachedPackageInfoCreator();
-
-        mSignatureSpoofed = true;
-        Log.i(TAG, "Signature spoofing enabled via Parcelable.Creator");
-    }
-
-    /**
-     * Drops the PackageInfo creator that Parcel already cached, so the next unparcel looks
-     * up the replaced CREATOR. Parcel guards the cache with a lock on mCreators and other
-     * threads may be reading it, so take the same lock and only remove this one entry.
-     */
-    private void dropCachedPackageInfoCreator() {
         try {
             Field creatorsField = findField(Parcel.class, "mCreators");
             creatorsField.setAccessible(true);
-            Map<?, ?> creators = (Map<?, ?>) creatorsField.get(null);
-            if (creators == null) return;
-            synchronized (creators) {
-                for (Object perLoader : creators.values()) {
-                    if (perLoader instanceof Map) {
-                        ((Map<?, ?>) perLoader).remove(PackageInfo.class.getName());
-                    }
-                }
-            }
+            Map<?, ?> mCreators = (Map<?, ?>) creatorsField.get(null);
+            if (mCreators != null) mCreators.clear();
+            creatorsField.setAccessible(false);
         } catch (Exception e) {
-            if (mDebug) Log.d(TAG, "Couldn't drop cached PackageInfo creator: " + e);
+            if (mDebug) Log.d(TAG, "Couldn't clear Parcel mCreators: " + e);
         }
+
+        try {
+            Field creatorsField = findField(Parcel.class, "sPairedCreators");
+            creatorsField.setAccessible(true);
+            Map<?, ?> sPairedCreators = (Map<?, ?>) creatorsField.get(null);
+            if (sPairedCreators != null) sPairedCreators.clear();
+            creatorsField.setAccessible(false);
+        } catch (Exception e) {
+            if (mDebug) Log.d(TAG, "Couldn't clear Parcel sPairedCreators: " + e);
+        }
+
+        mSignatureSpoofed = true;
+        Log.i(TAG, "Signature spoofing enabled via Parcelable.Creator");
     }
 
     private Field findField(Class<?> clazz, String fieldName) throws NoSuchFieldException {
@@ -881,8 +805,7 @@ public final class PlayIntegritySpoofService {
             field.setAccessible(true);
             int oldValue = field.getInt(null);
             field.setAccessible(false);
-            int requestedSdk = mSpoofVendingSdk == 1 ? 32 : mSpoofVendingSdk;
-            int targetSdk = Math.min(oldValue, requestedSdk);
+            int targetSdk = Math.min(oldValue, 32);
             if (oldValue != targetSdk) {
                 setStaticField(field, targetSdk);
                 Log.d(TAG + "/Java:PS", "[SDK_INT]: " + oldValue + " -> " + targetSdk);
