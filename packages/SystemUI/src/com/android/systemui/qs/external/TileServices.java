@@ -131,8 +131,21 @@ public class TileServices extends IQSService.Stub {
             service.handleDestroy();
             mServices.remove(tile);
             mTokenMap.remove(service.getToken());
-            mTiles.remove(tile.getComponent());
-            final String slot = getStatusBarIconSlotName(tile.getComponent());
+            final ComponentName component = tile.getComponent();
+            // Extended QS may hold another tile for the same service. Keep that one reachable.
+            CustomTile remaining = null;
+            for (int i = 0; i < mServices.size(); i++) {
+                if (component.equals(mServices.keyAt(i).getComponent())) {
+                    remaining = mServices.keyAt(i);
+                    break;
+                }
+            }
+            if (remaining != null) {
+                mTiles.put(component, remaining);
+                return;
+            }
+            mTiles.remove(component);
+            final String slot = getStatusBarIconSlotName(component);
             mMainHandler.post(() -> mStatusBarIconController.removeIconForTile(slot));
         }
     }

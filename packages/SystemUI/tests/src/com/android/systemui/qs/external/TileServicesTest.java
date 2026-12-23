@@ -197,6 +197,29 @@ public class TileServicesTest extends SysuiTestCase {
     }
 
     @Test
+    public void testFreeingDuplicateTile_keepsOtherTileListening() throws RemoteException {
+        CustomTile first = mock(CustomTile.class);
+        CustomTile second = mock(CustomTile.class);
+        when(first.getComponent()).thenReturn(TEST_COMPONENT);
+        when(second.getComponent()).thenReturn(TEST_COMPONENT);
+        TileServiceManager firstManager = mTileService.getTileWrapper(first);
+        TileServiceManager secondManager = mTileService.getTileWrapper(second);
+        when(firstManager.isActiveTile()).thenReturn(true);
+        when(firstManager.getTileService()).thenReturn(mock(IQSTileService.class));
+
+        mTileService.freeService(second, secondManager);
+        mTestableLooper.processAllMessages();
+
+        verify(mStatusBarIconController, never()).removeIconForTile(any());
+        ArgumentCaptor<CommandQueue.Callbacks> captor =
+                ArgumentCaptor.forClass(CommandQueue.Callbacks.class);
+        verify(mCommandQueue).addCallback(captor.capture());
+        captor.getValue().requestTileServiceListeningState(TEST_COMPONENT);
+        mTestableLooper.processAllMessages();
+        verify(firstManager.getTileService()).onStartListening();
+    }
+
+    @Test
     public void testValidCustomTileStartsActivity() {
         CustomTile tile = mock(CustomTile.class);
         PendingIntent pi = mock(PendingIntent.class);

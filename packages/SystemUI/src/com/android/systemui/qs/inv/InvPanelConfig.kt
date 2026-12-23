@@ -104,6 +104,10 @@ class InvPanelConfig(private val context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    // Kept apart from the layout prefs, whose listeners rebuild Quick QS on every change.
+    private val syncPrefs: SharedPreferences =
+        context.getSharedPreferences(SYNC_PREFS_NAME, Context.MODE_PRIVATE)
+
     var showLabels: Boolean
         get() = prefs.getBoolean(KEY_SHOW_LABELS, true)
         set(value) { prefs.edit().putBoolean(KEY_SHOW_LABELS, value).apply() }
@@ -943,6 +947,49 @@ class InvPanelConfig(private val context: Context) {
     }
 
     /**
+     * Adds tiles that appeared in the host since the last sync to the panel. Returns whether the
+     * panel changed.
+     */
+    fun importHostTiles(hostSpecs: List<String>, userId: Int): Boolean {
+        val shown = InvGridScope.values().flatMap { getScopeItems(it) }
+            .mapNotNull { parseTileSpec(it) }
+            .toSet()
+        val added = InvHostTileSync.tilesToImport(
+            readSyncList(SYNC_LAST_HOST, userId), hostSpecs, shown
+        )
+        writeSyncList(SYNC_LAST_HOST, userId, hostSpecs)
+        if (added.isEmpty()) return false
+        setScopeItems(
+            InvGridScope.QS_TILES,
+            getScopeItems(InvGridScope.QS_TILES) + added.map { tileToken(it) }
+        )
+        return true
+    }
+
+    /** Returns the tile list the host should store, or null if it already follows the panel. */
+    fun takeHostTilesToPush(hostSpecs: List<String>, userId: Int): List<String>? {
+        val panel = buildHostTileSpecsForUnified()
+        val push = InvHostTileSync.tilesToPush(
+            hostSpecs, panel, readSyncList(SYNC_LAST_PUSHED, userId)
+        )
+        writeSyncList(SYNC_LAST_PUSHED, userId, panel)
+        if (push != null) {
+            writeSyncList(SYNC_LAST_HOST, userId, push)
+        }
+        return push
+    }
+
+    private fun readSyncList(key: String, userId: Int): List<String>? =
+        syncPrefs.getString("$key$userId", null)?.split(",")?.filter { it.isNotEmpty() }
+
+    private fun writeSyncList(key: String, userId: Int, specs: List<String>) {
+        val value = specs.joinToString(",")
+        if (syncPrefs.getString("$key$userId", null) != value) {
+            syncPrefs.edit().putString("$key$userId", value).apply()
+        }
+    }
+
+    /**
      * Builds the `QSHost` tile spec list matching the unified order so stock QS
      * and system listeners stay synchronized if Extended QS is toggled off.
      */
@@ -1116,6 +1163,10 @@ class InvPanelConfig(private val context: Context) {
 
     companion object {
         private const val PREFS_NAME = "inv_extended_qs_prefs"
+        private const val SYNC_PREFS_NAME = "inv_extended_qs_host_sync"
+        private const val SYNC_LAST_HOST = "last_host_"
+        private const val SYNC_LAST_PUSHED = "last_pushed_"
+
         private const val KEY_CONTROLS = "controls"
         private const val KEY_UNIFIED_ITEMS = "unified_items"
         private const val KEY_PINNED_ITEMS = "qs_pinned_items_v1"
@@ -1190,8 +1241,7 @@ class InvPanelConfig(private val context: Context) {
         }
 
         fun isDuplicateSystemTileSpec(spec: String): Boolean {
-            val clean = spec.trim()
-            return clean == "internet" || clean == "bt" || clean == "wifi"
+            return InvHostTileSync.isControlSpec(spec)
         }
     }
 }

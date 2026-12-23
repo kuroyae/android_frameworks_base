@@ -122,10 +122,7 @@ class InvQsPanelView @JvmOverloads constructor(
             if (!TileUtils.isInvQsEnabled(context)) {
                 return@post
             }
-            val hostSpecs = qsHost?.tiles?.map { it.tileSpec }.orEmpty()
-            if (!config.hasMigratedScopes() && hostSpecs.isNotEmpty()) {
-                config.syncExternalHostTiles(hostSpecs)
-            }
+            syncHostTiles()
             rebuildPanel()
         }
     }
@@ -212,11 +209,27 @@ class InvQsPanelView @JvmOverloads constructor(
         if (!TileUtils.isInvQsEnabled(context)) {
             return
         }
-        val hostSpecs = host?.tiles?.map { it.tileSpec }.orEmpty()
-        if (hostSpecs.isNotEmpty() && !config.hasMigratedScopes()) {
+        syncHostTiles()
+        rebuildPanel()
+    }
+
+    /** Keeps the panel layout and the [QSHost] tile list in step. */
+    private fun syncHostTiles() {
+        val host = qsHost ?: return
+        val hostSpecs = host.specs.toList()
+        // The list is empty until the host has loaded its setting.
+        if (hostSpecs.isEmpty() || !TileUtils.isInvQsEnabled(context)) return
+        if (!config.hasMigratedScopes()) {
             config.syncExternalHostTiles(hostSpecs)
         }
-        rebuildPanel()
+        // The panel layout is stored once, for the user SystemUI runs as. Do not write it over the
+        // tiles of other users.
+        val userId = host.userId
+        if (userId != UserHandle.myUserId() || !config.hasMigratedScopes()) return
+        config.importHostTiles(hostSpecs, userId)
+        // While editing, wait until the user is done.
+        if (isEditMode) return
+        config.takeHostTilesToPush(hostSpecs, userId)?.let { host.changeTilesByUser(hostSpecs, it) }
     }
 
     fun setListening(listening: Boolean) {
@@ -688,6 +701,9 @@ class InvQsPanelView @JvmOverloads constructor(
             onNativeQsExpansion(lastExpansion)
         }
         syncHeaderVisibilitySignal()
+        if (!editing) {
+            syncHostTiles()
+        }
         rebuildPanel()
     }
 
