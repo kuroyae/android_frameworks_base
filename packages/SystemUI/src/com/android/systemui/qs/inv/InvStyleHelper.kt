@@ -49,9 +49,10 @@ import android.view.WindowManager
 import android.view.animation.PathInterpolator
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
+import com.android.systemui.Dependency
 import com.android.systemui.R
 import com.android.systemui.common.ui.drawable.CosTileBorderDrawable
-import com.android.systemui.qs.TileUtils
+import com.android.systemui.settings.UserTracker
 import java.lang.ref.WeakReference
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
@@ -69,25 +70,20 @@ import kotlin.math.sin
  */
 object InvStyleHelper {
 
+    private const val SYS_INV_QS_ENABLED = "qs_invqs_enabled"
     const val SYS_QS_GLASS_BLUR = "invos_qs_glass_blur"
     const val SYS_QS_BLUR_RADIUS = "invos_qs_blur_radius"
     const val SYS_QS_BLUR_SCRIM_ALPHA = "invos_qs_blur_scrim_alpha"
     const val SYS_QS_MIUI_ANIMATION = "invos_qs_miui_animation"
 
-    @Volatile
-    private var cachedGlassBlurEnabled: Boolean? = null
+    private data class SystemStyle(
+        val invQsEnabled: Boolean,
+        val glassBlur: Boolean,
+        val blurRadiusDp: Int,
+        val scrimAlphaPct: Int
+    )
 
-    @Volatile
-    private var cachedInvQsEnabled: Boolean? = null
-
-    @Volatile
-    private var cachedBlurRadiusDp: Int = -1
-
-    @Volatile
-    private var cachedScrimAlphaPct: Int = -1
-
-    @Volatile
-    private var cachedMiuiAnimation: Boolean? = null
+    private val systemStyles = InvUserCache<SystemStyle>()
 
     @Volatile
     private var cachedCosTileBorder: Boolean? = null
@@ -184,11 +180,10 @@ object InvStyleHelper {
             if (observerRegistered) return
             observerRegistered = true
             val appCtx = context.applicationContext
-            refreshSystemCaches(appCtx)
             val resolver = appCtx.contentResolver
             val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
                 override fun onChange(selfChange: Boolean, uri: Uri?) {
-                    refreshSystemCaches(appCtx)
+                    systemStyles.invalidate()
                     blurListeners.forEach { it.run() }
                     headerVisibilityListeners.forEach { it.run() }
                 }
@@ -198,7 +193,7 @@ object InvStyleHelper {
                 SYS_QS_BLUR_RADIUS,
                 SYS_QS_BLUR_SCRIM_ALPHA,
                 SYS_QS_MIUI_ANIMATION,
-                "qs_invqs_enabled"
+                SYS_INV_QS_ENABLED
             ).forEach { key ->
                 resolver.registerContentObserver(
                     Settings.System.getUriFor(key),
@@ -210,22 +205,30 @@ object InvStyleHelper {
         }
     }
 
-    private fun refreshSystemCaches(context: Context) {
-        val resolver = context.contentResolver
-        cachedInvQsEnabled = TileUtils.isInvQsEnabled(context)
-        cachedGlassBlurEnabled = Settings.System.getIntForUser(
-            resolver, SYS_QS_GLASS_BLUR, 0, UserHandle.USER_CURRENT
-        ) != 0
-        cachedBlurRadiusDp = Settings.System.getIntForUser(
-            resolver, SYS_QS_BLUR_RADIUS, 36, UserHandle.USER_CURRENT
-        ).coerceIn(12, 56)
-        cachedScrimAlphaPct = Settings.System.getIntForUser(
-            resolver, SYS_QS_BLUR_SCRIM_ALPHA, 30, UserHandle.USER_CURRENT
-        ).coerceIn(0, 85)
-        cachedMiuiAnimation = Settings.System.getIntForUser(
-            resolver, SYS_QS_MIUI_ANIMATION, 1, UserHandle.USER_CURRENT
-        ) != 0
+    private fun systemStyle(context: Context): SystemStyle {
+        ensureSystemObserver(context)
+        return systemStyles.get(Dependency.get(UserTracker::class.java).userId) {
+            readSystemStyle(context)
+        }
     }
+
+    private fun readSystemStyle(context: Context): SystemStyle {
+        fun read(key: String, default: Int) = Settings.System.getIntForUser(
+            context.contentResolver, key, default, UserHandle.USER_CURRENT
+        )
+        return SystemStyle(
+            invQsEnabled = read(SYS_INV_QS_ENABLED, 1) != 0,
+            glassBlur = read(SYS_QS_GLASS_BLUR, 0) != 0,
+            blurRadiusDp = read(SYS_QS_BLUR_RADIUS, 36).coerceIn(12, 56),
+            scrimAlphaPct = read(SYS_QS_BLUR_SCRIM_ALPHA, 30).coerceIn(0, 85)
+        )
+    }
+
+    @JvmStatic
+    fun isInvQsEnabled(context: Context): Boolean = systemStyle(context).invQsEnabled
+
+    /** The glass blur setting itself, whether or not Extended QS is on. */
+    fun isGlassBlurEnabled(context: Context): Boolean = systemStyle(context).glassBlur
 
     @JvmStatic
     fun registerBlurListener(listener: Runnable) {
@@ -278,15 +281,13 @@ object InvStyleHelper {
     }
 
     @JvmStatic
-    fun updateBlurCache(
-        enabled: Boolean,
-        radiusDp: Int,
-        scrimAlphaPct: Int = cachedScrimAlphaPct.coerceAtLeast(0)
-    ) {
-        cachedGlassBlurEnabled = enabled
-        cachedBlurRadiusDp = radiusDp.coerceIn(12, 56)
-        if (scrimAlphaPct >= 0) {
-            cachedScrimAlphaPct = scrimAlphaPct.coerceIn(0, 85)
+    fun updateBlurCache(enabled: Boolean, radiusDp: Int, scrimAlphaPct: Int) {
+        systemStyles.update {
+            it.copy(
+                glassBlur = enabled,
+                blurRadiusDp = radiusDp.coerceIn(12, 56),
+                scrimAlphaPct = scrimAlphaPct.coerceIn(0, 85)
+            )
         }
         blurListeners.forEach { it.run() }
     }
@@ -312,9 +313,7 @@ object InvStyleHelper {
 
     @JvmStatic
     fun isTranslucentTilesActive(context: Context): Boolean {
-        ensureSystemObserver(context)
-        val invEnabled = cachedInvQsEnabled ?: TileUtils.isInvQsEnabled(context)
-        if (!invEnabled) return false
+        if (!isInvQsEnabled(context)) return false
         cachedTranslucentTiles?.let { return it }
         val prefs = context.getSharedPreferences("inv_extended_qs_prefs", Context.MODE_PRIVATE)
         if (prefs.contains("translucent_tiles")) {
@@ -322,14 +321,12 @@ object InvStyleHelper {
             cachedTranslucentTiles = enabled
             return enabled
         }
-        return cachedGlassBlurEnabled ?: false
+        return isGlassBlurEnabled(context)
     }
 
     @JvmStatic
     fun isTileSpotlightActive(context: Context): Boolean {
-        ensureSystemObserver(context)
-        val invEnabled = cachedInvQsEnabled ?: TileUtils.isInvQsEnabled(context)
-        if (!invEnabled) return false
+        if (!isInvQsEnabled(context)) return false
         cachedTileSpotlight?.let { return it }
         val prefs = context.getSharedPreferences("inv_extended_qs_prefs", Context.MODE_PRIVATE)
         val enabled = prefs.getBoolean("tile_spotlight", false)
@@ -345,9 +342,7 @@ object InvStyleHelper {
 
     @JvmStatic
     fun isCompactStyleActive(context: Context): Boolean {
-        ensureSystemObserver(context)
-        val invEnabled = cachedInvQsEnabled ?: TileUtils.isInvQsEnabled(context)
-        if (!invEnabled) return false
+        if (!isInvQsEnabled(context)) return false
         cachedCompactStyle?.let { return it }
         val prefs = context.getSharedPreferences("inv_extended_qs_prefs", Context.MODE_PRIVATE)
         val enabled = prefs.getBoolean("compact_style", false)
@@ -357,9 +352,7 @@ object InvStyleHelper {
 
     @JvmStatic
     fun isCosThemeActive(context: Context): Boolean {
-        ensureSystemObserver(context)
-        val invEnabled = cachedInvQsEnabled ?: TileUtils.isInvQsEnabled(context)
-        if (!invEnabled) return false
+        if (!isInvQsEnabled(context)) return false
         val cached = cachedCosTileBorder
         if (cached != null) return cached
         val prefs = context.getSharedPreferences("inv_extended_qs_prefs", Context.MODE_PRIVATE)
@@ -390,15 +383,13 @@ object InvStyleHelper {
 
     @JvmStatic
     fun isGlassBlurActive(context: Context): Boolean {
-        ensureSystemObserver(context)
-        val invEnabled = cachedInvQsEnabled ?: TileUtils.isInvQsEnabled(context)
-        return invEnabled && (cachedGlassBlurEnabled ?: false)
+        val style = systemStyle(context)
+        return style.invQsEnabled && style.glassBlur
     }
 
     @JvmStatic
     fun getGlassBlurMaxRadiusPx(context: Context): Int {
-        ensureSystemObserver(context)
-        val dpVal = cachedBlurRadiusDp.takeIf { it > 0 } ?: 36
+        val dpVal = systemStyle(context).blurRadiusDp
         val maxWindowBlur = context.resources
             .getDimensionPixelSize(R.dimen.max_window_blur_radius)
             .coerceAtLeast(16)
@@ -410,8 +401,7 @@ object InvStyleHelper {
 
     @JvmStatic
     fun getGlassScrimAlpha(context: Context): Float {
-        ensureSystemObserver(context)
-        val pct = cachedScrimAlphaPct.takeIf { it >= 0 } ?: 30
+        val pct = systemStyle(context).scrimAlphaPct
         val base = (pct / 100f).coerceIn(0f, 0.85f)
         if (isNightMode(context)) return base
         return if (isCosThemeActive(context)) {
@@ -857,7 +847,7 @@ object InvStyleHelper {
     @JvmStatic
     fun applyDialogSurface(dialog: Dialog) {
         val context = dialog.context
-        if (!TileUtils.isInvQsEnabled(context)) return
+        if (!isInvQsEnabled(context)) return
         val window = dialog.window ?: return
         val attrs = window.attributes
         if (dialog.javaClass.name.contains("GlobalActions")
@@ -913,7 +903,7 @@ object InvStyleHelper {
     /** Refines SystemUI dialog header dividers into subtle translucent hairlines. */
     @JvmStatic
     fun applyDialogDivider(context: Context, divider: View?) {
-        if (divider == null || !TileUtils.isInvQsEnabled(context)) return
+        if (divider == null || !isInvQsEnabled(context)) return
         divider.layoutParams = divider.layoutParams.apply {
             height = dp(context, 1.5f).roundToInt().coerceAtLeast(2)
         }

@@ -155,12 +155,7 @@ class InvPanelConfig(private val context: Context) {
         set(value) { prefs.edit().putInt(KEY_MEDIA_STYLE, value.prefValue).apply() }
 
     var qsGlassBlur: Boolean
-        get() = Settings.System.getIntForUser(
-            context.contentResolver,
-            InvStyleHelper.SYS_QS_GLASS_BLUR,
-            0,
-            UserHandle.USER_CURRENT
-        ) != 0
+        get() = InvStyleHelper.isGlassBlurEnabled(context)
         set(value) {
             Settings.System.putIntForUser(
                 context.contentResolver,

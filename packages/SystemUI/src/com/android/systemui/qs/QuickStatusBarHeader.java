@@ -304,11 +304,15 @@ public class QuickStatusBarHeader extends FrameLayout {
                 mInvQqsControlsHost.setTranslationY(-safeFraction * 24f);
             }
             int targetVis = fade <= 0.02f ? View.INVISIBLE : View.VISIBLE;
-            if (mInvQqsControlsHost.getVisibility() != targetVis) {
+            boolean visibilityChanged = mInvQqsControlsHost.getVisibility() != targetVis;
+            if (visibilityChanged) {
                 mInvQqsControlsHost.setVisibility(targetVis);
             }
+            // While visible, listeners set mInvControlsDirty. Comparing the style is too expensive
+            // to repeat on every frame.
             if (targetVis == View.VISIBLE && (mInvControlsDirty
-                    || (mInvControlsBinder != null && mInvControlsBinder.needsVisualRebuild()))) {
+                    || (visibilityChanged && mInvControlsBinder != null
+                            && mInvControlsBinder.needsVisualRebuild()))) {
                 rebuildInvQuickControls(true);
             }
         }

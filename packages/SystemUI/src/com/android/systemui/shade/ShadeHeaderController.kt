@@ -63,6 +63,7 @@ import com.android.systemui.qs.HeaderPrivacyIconsController
 import com.android.systemui.qs.TileUtils
 import com.android.systemui.qs.carrier.QSCarrierGroup
 import com.android.systemui.qs.carrier.QSCarrierGroupController
+import com.android.systemui.qs.inv.InvPanelConfig
 import com.android.systemui.qs.inv.InvStyleHelper
 import com.android.systemui.shade.ShadeHeaderController.Companion.HEADER_TRANSITION_ID
 import com.android.systemui.shade.ShadeHeaderController.Companion.LARGE_SCREEN_HEADER_CONSTRAINT
@@ -179,6 +180,7 @@ constructor(
     private var privacyChipVisible = false
     private var cosHeaderConstraintsApplied = false
     private var invTopHeaderConstraintModesApplied = false
+    private val invConfig by lazy { InvPanelConfig(context) }
     private var lastInvQsActive = TileUtils.isInvQsEnabled(context)
     private val tmpParentLoc = IntArray(2)
     private val tmpAnchorLoc = IntArray(2)
@@ -752,7 +754,6 @@ constructor(
                 if (qsCarrierGroup.visibility != carrierVis) {
                     qsCarrierGroup.visibility = carrierVis
                 }
-                val invConfig = com.android.systemui.qs.inv.InvPanelConfig(context)
                 val targetSidePad = if (invConfig.compactStyle) invConfig.computeSidePaddingPx() else 0
                 val baseSidePad = maxOf(sbPaddingLeft, header.paddingStart)
                 val extraSidePad = (targetSidePad - baseSidePad).coerceAtLeast(0)

@@ -20,14 +20,14 @@ package com.android.systemui.qs;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.content.res.Resources;
-import android.os.UserHandle;
-import android.provider.Settings;
+
+import com.android.systemui.qs.inv.InvStyleHelper;
 
 public class TileUtils {
 
    public static boolean isInvQsEnabled(Context context) {
-        return Settings.System.getIntForUser(context.getContentResolver(),
-            "qs_invqs_enabled", 1, UserHandle.USER_CURRENT) != 0;
+        // Called on every frame while the shade moves, so this must not query the setting.
+        return InvStyleHelper.isInvQsEnabled(context);
    }
 
    public static boolean isExtendedQsSplitMode(Context context) {
