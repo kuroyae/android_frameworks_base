@@ -26,6 +26,7 @@ import android.content.IntentFilter
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.Animatable2
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.net.ConnectivityManager
@@ -1946,6 +1947,11 @@ class InvControlGridBinder(
             val mutated = iconDrawable.mutate()
             mutated.setTintList(ColorStateList.valueOf(iconTint))
             iconView.setImageDrawable(mutated)
+            // Animated icons start out as the previous state. Skip to the end, which shows this one.
+            if (mutated is Animatable2) {
+                mutated.start()
+                mutated.stop()
+            }
         }
         iconView.imageTintList = ColorStateList.valueOf(iconTint)
 
