@@ -579,15 +579,13 @@ class InvQsPanelView @JvmOverloads constructor(
     }
 
     private fun wireHeaderButtons() {
-        btnEdit.setOnClickListener { setEditMode(true) }
-        btnEdit.setOnLongClickListener {
-            if (isAttachedToWindow) {
-                val sheet = settingsSheet ?: InvPanelSettingsSheet(context, config) {
-                    applyThemeColors()
-                    rebuildPanel()
-                }.also { settingsSheet = it }
-                sheet.show()
+        btnEdit.setOnClickListener {
+            activityStarter.postQSRunnableDismissingKeyguard {
+                if (isAttachedToWindow) setEditMode(true)
             }
+        }
+        btnEdit.setOnLongClickListener {
+            activityStarter.postQSRunnableDismissingKeyguard { showSettingsSheet() }
             true
         }
         btnDone.setOnClickListener { setEditMode(false) }
@@ -642,14 +640,7 @@ class InvQsPanelView @JvmOverloads constructor(
             )
         }
 
-        btnPanelSettings.setOnClickListener {
-            if (!isAttachedToWindow) return@setOnClickListener
-            val sheet = settingsSheet ?: InvPanelSettingsSheet(context, config) {
-                applyThemeColors()
-                rebuildPanel()
-            }.also { settingsSheet = it }
-            sheet.show()
-        }
+        btnPanelSettings.setOnClickListener { showSettingsSheet() }
 
         btnReset.setOnClickListener {
             val defaultSpecs = context.getString(R.string.quick_settings_tiles_default)
@@ -660,6 +651,15 @@ class InvQsPanelView @JvmOverloads constructor(
             applyThemeColors()
             rebuildPanel()
         }
+    }
+
+    private fun showSettingsSheet() {
+        if (!isAttachedToWindow) return
+        val sheet = settingsSheet ?: InvPanelSettingsSheet(context, config) {
+            applyThemeColors()
+            rebuildPanel()
+        }.also { settingsSheet = it }
+        sheet.show()
     }
 
     private fun setEditMode(editing: Boolean) {

@@ -71,7 +71,9 @@ import com.android.systemui.plugins.qs.QSTile
 import com.android.systemui.qs.QSHost
 import com.android.systemui.qs.tiles.dialog.BluetoothDialogFactory
 import com.android.systemui.qs.tiles.dialog.InternetDialogFactory
+import com.android.systemui.statusbar.connectivity.AccessPointController
 import com.android.systemui.statusbar.policy.BluetoothController
+import com.android.systemui.statusbar.policy.KeyguardStateController
 import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.abs
@@ -97,6 +99,8 @@ class InvControlGridBinder(
     private val internetDialogFactory = Dependency.get(InternetDialogFactory::class.java)
     private val bluetoothDialogFactory = Dependency.get(BluetoothDialogFactory::class.java)
     private val activityStarter = Dependency.get(ActivityStarter::class.java)
+    private val accessPointController = Dependency.get(AccessPointController::class.java)
+    private val keyguardStateController = Dependency.get(KeyguardStateController::class.java)
 
     private val connectivityManager = context.getSystemService(ConnectivityManager::class.java)
     private val wifiManager = context.getSystemService(WifiManager::class.java)
@@ -2075,21 +2079,7 @@ class InvControlGridBinder(
 
         when (controlId) {
             InvControlId.INTERNET -> {
-                target.setOnClickListener {
-                    val launchView = target as? LaunchableFrameLayout ?: target
-                    try {
-                        internetDialogFactory.create(
-                            aboveStatusBar = true,
-                            canConfigMobileData = true,
-                            canConfigWifi = true,
-                            view = launchView
-                        )
-                    } catch (_: Throwable) {
-                        activityStarter.postStartActivityDismissingKeyguard(
-                            Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY), 0
-                        )
-                    }
-                }
+                target.setOnClickListener { runUnlocked { showInternetDialog(target) } }
                 target.setOnLongClickListener {
                     activityStarter.postStartActivityDismissingKeyguard(
                         Intent(Settings.ACTION_WIFI_SETTINGS), 0
@@ -2098,15 +2088,9 @@ class InvControlGridBinder(
                 }
             }
             InvControlId.BLUETOOTH -> {
-                target.setOnClickListener { toggleBluetooth(target) }
+                target.setOnClickListener { runUnlocked { toggleBluetooth(target) } }
                 target.setOnLongClickListener {
-                    try {
-                        bluetoothDialogFactory.create(true, target)
-                    } catch (_: Throwable) {
-                        activityStarter.postStartActivityDismissingKeyguard(
-                            Intent(Settings.ACTION_BLUETOOTH_SETTINGS), 0
-                        )
-                    }
+                    runUnlocked { showBluetoothDialog(target) }
                     true
                 }
             }
@@ -2125,6 +2109,40 @@ class InvControlGridBinder(
             InvControlId.RINGER -> target.setOnClickListener { cycleRingerMode() }
             InvControlId.FPS_INFO -> target.setOnClickListener { refreshFpsControl() }
             else -> {}
+        }
+    }
+
+    /** Same rule as SecureQSTile: ask for the credential first if a secure keyguard is showing. */
+    private fun runUnlocked(action: () -> Unit) {
+        if (keyguardStateController.isMethodSecure && keyguardStateController.isShowing) {
+            activityStarter.postQSRunnableDismissingKeyguard { action() }
+        } else {
+            action()
+        }
+    }
+
+    private fun showInternetDialog(anchorView: View) {
+        try {
+            internetDialogFactory.create(
+                aboveStatusBar = true,
+                canConfigMobileData = accessPointController.canConfigMobileData(),
+                canConfigWifi = accessPointController.canConfigWifi(),
+                view = anchorView
+            )
+        } catch (_: Throwable) {
+            activityStarter.postStartActivityDismissingKeyguard(
+                Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY), 0
+            )
+        }
+    }
+
+    private fun showBluetoothDialog(anchorView: View) {
+        try {
+            bluetoothDialogFactory.create(true, anchorView)
+        } catch (_: Throwable) {
+            activityStarter.postStartActivityDismissingKeyguard(
+                Intent(Settings.ACTION_BLUETOOTH_SETTINGS), 0
+            )
         }
     }
 
@@ -2896,6 +2914,11 @@ class InvControlGridBinder(
     }
 
     private fun toggleAutoBrightness() {
+        val admin = sliders.brightnessAdmin()
+        if (admin != null) {
+            sliders.showAdminDetails(admin)
+            return
+        }
         val cur = Settings.System.getIntForUser(
             context.contentResolver,
             Settings.System.SCREEN_BRIGHTNESS_MODE,

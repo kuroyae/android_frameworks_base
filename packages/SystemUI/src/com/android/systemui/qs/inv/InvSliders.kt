@@ -32,6 +32,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
+import android.os.UserManager
 import android.provider.Settings
 import android.util.MathUtils
 import android.util.TypedValue
@@ -43,6 +44,9 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import com.android.settingslib.RestrictedLockUtils
+import com.android.settingslib.RestrictedLockUtils.EnforcedAdmin
+import com.android.settingslib.RestrictedLockUtilsInternal
 import com.android.settingslib.display.BrightnessUtils.GAMMA_SPACE_MAX
 import com.android.settingslib.display.BrightnessUtils.GAMMA_SPACE_MIN
 import com.android.settingslib.display.BrightnessUtils.convertGammaToLinearFloat
@@ -50,6 +54,7 @@ import com.android.settingslib.display.BrightnessUtils.convertLinearToGammaFloat
 import com.android.systemui.Dependency
 import com.android.systemui.R
 import com.android.systemui.plugins.ActivityStarter
+import com.android.systemui.settings.UserTracker
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -393,6 +398,20 @@ class InvSlidersController(private val context: Context) {
         return SliderBinding(view, body, fill, icon, title, summary, vertical, isBrightness)
     }
 
+    /** The admin that blocks brightness changes, or null if they are allowed. */
+    fun brightnessAdmin(): EnforcedAdmin? =
+        RestrictedLockUtilsInternal.checkIfRestrictionEnforced(
+            context,
+            UserManager.DISALLOW_CONFIG_BRIGHTNESS,
+            Dependency.get(UserTracker::class.java).userId
+        )
+
+    fun showAdminDetails(admin: EnforcedAdmin) {
+        Dependency.get(ActivityStarter::class.java).postStartActivityDismissingKeyguard(
+            RestrictedLockUtils.getShowAdminSupportDetailsIntent(context, admin), 0
+        )
+    }
+
     private fun attachSliderTouch(
         binding: SliderBinding,
         onFractionChanged: (fraction: Float, isFinal: Boolean) -> Unit
@@ -401,10 +420,19 @@ class InvSlidersController(private val context: Context) {
         var downY = 0f
         var startFraction = 0f
         var moved = false
+        var admin: EnforcedAdmin? = null
 
         binding.body.setOnTouchListener { v, event ->
             val span = if (binding.vertical) v.height else v.width
             if (span <= 0) return@setOnTouchListener false
+
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                admin = if (binding.isBrightness) brightnessAdmin() else null
+            }
+            admin?.let {
+                if (event.actionMasked == MotionEvent.ACTION_UP) showAdminDetails(it)
+                return@setOnTouchListener true
+            }
 
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -665,6 +693,11 @@ class InvSlidersController(private val context: Context) {
     }
 
     private fun toggleAutoBrightness() {
+        val admin = brightnessAdmin()
+        if (admin != null) {
+            showAdminDetails(admin)
+            return
+        }
         try {
             val next = if (cachedAutoBrightness) {
                 Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
