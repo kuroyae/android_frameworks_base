@@ -125,6 +125,8 @@ class InvControlGridBinder(
     private var ringerPillBinding: RingerPillBinding? = null
 
     private var listening = false
+    /** Kept so that a rebuilt battery control does not stay empty until the next broadcast. */
+    private var lastBatteryStatus: Intent? = null
     private var lastBuiltCols = 0
     private var lastBuiltWidth = 0
     private var lastBuiltGap = 0
@@ -427,7 +429,10 @@ class InvControlGridBinder(
                     refreshInternet()
                     refreshDataUsage()
                 }
-                Intent.ACTION_BATTERY_CHANGED -> refreshBatteryControl(intent)
+                Intent.ACTION_BATTERY_CHANGED -> {
+                    lastBatteryStatus = intent
+                    refreshBatteryControl()
+                }
             }
         }
     }
@@ -1331,8 +1336,7 @@ class InvControlGridBinder(
             addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION)
             addAction(Intent.ACTION_BATTERY_CHANGED)
         }
-        val stickyBattery = context.registerReceiver(systemReceiver, filter)
-        stickyBattery?.let { refreshBatteryControl(it) }
+        context.registerReceiver(systemReceiver, filter)?.let { lastBatteryStatus = it }
         handler.removeCallbacks(fpsRunnable)
         if (controlBindings.containsKey(InvControlId.FPS_INFO)) {
             handler.post(fpsRunnable)
@@ -1376,6 +1380,7 @@ class InvControlGridBinder(
         refreshCustomBlocks()
         refreshExtraControls()
         refreshFpsControl()
+        refreshBatteryControl()
         sliders.refreshAll()
     }
 
@@ -2804,8 +2809,9 @@ class InvControlGridBinder(
         }
     }
 
-    private fun refreshBatteryControl(intent: Intent) {
+    private fun refreshBatteryControl() {
         val binding = controlBindings[InvControlId.BATTERY_VIEW] ?: return
+        val intent = lastBatteryStatus ?: return
         val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
         val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
         val pct = if (level >= 0) (level * 100f / scale).roundToInt() else -1
