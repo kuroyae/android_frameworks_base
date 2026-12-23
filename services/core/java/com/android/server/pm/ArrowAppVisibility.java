@@ -10,7 +10,9 @@ import android.os.Handler;
 import android.os.UserHandle;
 import android.provider.Settings;
 
+import com.android.server.app.HiddenAppPolicy;
 import com.android.server.pm.pkg.PackageStateInternal;
+import com.android.server.pm.pkg.SharedUserApi;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -20,8 +22,9 @@ import java.util.Set;
 
 /** Additional, per-user restrictions on package discovery by ordinary apps. */
 final class ArrowAppVisibility {
-    private static final String KEY = "arrow_private_packages";
-    private volatile Map<Integer, Rule> rules = new HashMap<>();
+    private static final String KEY = Settings.Secure.ARROW_PRIVATE_PACKAGES;
+    // Static because AppsFilterBase has no reference to PackageManagerService.
+    private static volatile Map<Integer, Rule> rules = new HashMap<>();
 
     static final class Rule {
         private final Set<String> targets;
@@ -74,24 +77,36 @@ final class ArrowAppVisibility {
         rules = next;
     }
 
-    boolean shouldFilter(int user, int callerUid, SettingBase caller, PackageStateInternal target) {
-        Rule rule = rules.get(user);
-        if (rule == null || !UserHandle.isApp(callerUid) || target.isSystem()
+    /**
+     * Whether {@code target} must look uninstalled to {@code caller}. Covers both Sharpener's
+     * private packages and AppLock's hidden packages. System targets are never filtered here:
+     * apps depend on looking up packages such as Play Store directly.
+     */
+    static boolean shouldFilter(int user, int callerUid, Object caller,
+            PackageStateInternal target) {
+        if (!UserHandle.isApp(callerUid) || target.isSystem()
                 || UserHandle.getAppId(callerUid) == target.getAppId()) return false;
-        if (caller instanceof PackageSetting) {
-            PackageSetting pkg = (PackageSetting) caller;
-            return !pkg.isSystem() && rule.restricts(target.getPackageName(), pkg.getPackageName());
+        final String name = target.getPackageName();
+        final boolean hidden = HiddenAppPolicy.contains(user, name);
+        final Rule rule = rules.get(user);
+        if (!hidden && (rule == null || !rule.targets.contains(name))) return false;
+        if (caller instanceof PackageStateInternal) {
+            return restricts(hidden, rule, name, (PackageStateInternal) caller);
         }
-        if (caller instanceof SharedUserSetting) {
+        if (caller instanceof SharedUserApi) {
             boolean any = false;
-            for (PackageStateInternal pkg : ((SharedUserSetting) caller).getPackageStates()) {
-                if (pkg.isSystem() || !rule.restricts(target.getPackageName(), pkg.getPackageName())) {
-                    return false;
-                }
+            for (PackageStateInternal pkg : ((SharedUserApi) caller).getPackageStates()) {
+                if (!restricts(hidden, rule, name, pkg)) return false;
                 any = true;
             }
             return any;
         }
         return false;
+    }
+
+    private static boolean restricts(boolean hidden, Rule rule, String target,
+            PackageStateInternal caller) {
+        return !caller.isSystem()
+                && (hidden || rule.restricts(target, caller.getPackageName()));
     }
 }

@@ -858,6 +858,14 @@ class AppLockManagerService(
         logD {
             "isDeviceSecure = $isDeviceSecure"
         }
+        // Publish before returning, so that no app of this user can start and list packages
+        // while the full configuration is still loading below.
+        HiddenAppPolicy.publish(
+            userId,
+            AppLockConfig(Environment.getDataSystemDeDirectory(userId))
+                .apply { read() }
+                .getAppLockHiddenAppList()
+        )
         serviceScope.launch {
             mutex.withLock {
                 withContext(Dispatchers.IO) {

@@ -22,7 +22,7 @@ import java.util.Set;
 /** Dedicated OEM denylist for Sharpener. All changes run on the network policy handler. */
 final class ArrowNetworkRestriction {
     private static final String TAG = "ArrowNetworkRestriction";
-    private static final String KEY = "arrow_network_blocked_packages";
+    private static final String KEY = Settings.Secure.ARROW_NETWORK_BLOCKED_PACKAGES;
     private static final String ERROR = "arrow_network_restriction_error";
     // Android 13 ConnectivityManager.FIREWALL_CHAIN_OEM_DENY_3 is hidden in module stubs.
     private static final int CHAIN = 9;

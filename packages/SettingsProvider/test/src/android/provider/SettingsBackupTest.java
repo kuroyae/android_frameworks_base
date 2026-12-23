@@ -677,6 +677,8 @@ public class SettingsBackupTest {
                  Settings.Secure.ALLOWED_GEOLOCATION_ORIGINS,
                  Settings.Secure.ALWAYS_ON_VPN_APP,
                  Settings.Secure.ALWAYS_ON_VPN_LOCKDOWN,
+                 Settings.Secure.ARROW_NETWORK_BLOCKED_PACKAGES,
+                 Settings.Secure.ARROW_PRIVATE_PACKAGES,
                  Settings.Secure.ALWAYS_ON_VPN_LOCKDOWN_WHITELIST,
                  Settings.Secure.ANDROID_ID,
                  Settings.Secure.ANR_SHOW_BACKGROUND,

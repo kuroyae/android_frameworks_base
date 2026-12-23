@@ -478,6 +478,11 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
             if (callingAppId < Process.FIRST_APPLICATION_UID || callingAppId == targetAppId) {
                 return false;
             }
+            // Also keeps the package out of broadcast allow lists.
+            if (ArrowAppVisibility.shouldFilter(
+                    userId, callingUid, callingSetting, targetPkgSetting)) {
+                return true;
+            }
             final Computer computer = (Computer) snapshot;
             if (isHiddenPackage(targetPkgSetting.getPackageName())
                     && !canAccessHiddenPackages(computer, callingUid, callingSetting)) {

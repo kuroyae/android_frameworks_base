@@ -11827,6 +11827,21 @@ public final class Settings {
 
         /** @hide */
         public static final String SPOOF_TRICKYSTORE_PATCH = "spoof_trickystore_patch";
+
+        /**
+         * Packages hidden from other apps, separated by colons. Must stay without
+         * {@code @Readable}, otherwise apps could read the list itself.
+         * @hide
+         */
+        public static final String ARROW_PRIVATE_PACKAGES = "arrow_private_packages";
+
+        /**
+         * Packages denied network access, separated by colons. Must stay without
+         * {@code @Readable}, otherwise apps could read the list itself.
+         * @hide
+         */
+        public static final String ARROW_NETWORK_BLOCKED_PACKAGES =
+                "arrow_network_blocked_packages";
     }
 
     /**

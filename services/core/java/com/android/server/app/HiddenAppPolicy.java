@@ -1,6 +1,8 @@
 package com.android.server.app;
 
+import android.app.ApplicationPackageManager;
 import android.app.Notification;
+import android.content.pm.PackageManager;
 
 import java.util.Collection;
 import java.util.HashSet;
@@ -14,10 +16,13 @@ public final class HiddenAppPolicy {
     private HiddenAppPolicy() {}
 
     static void publish(int userId, Collection<String> packages) {
-        if (packages.isEmpty()) {
-            HIDDEN.remove(userId);
-        } else {
-            HIDDEN.put(userId, new HashSet<>(packages));
+        final Set<String> next = new HashSet<>(packages);
+        final Set<String> previous = next.isEmpty()
+                ? HIDDEN.remove(userId) : HIDDEN.put(userId, next);
+        if (!next.equals(previous == null ? Set.of() : previous)) {
+            // Apps cache direct package lookups, which depend on this policy.
+            PackageManager.invalidatePackageInfoCache();
+            ApplicationPackageManager.invalidateGetPackagesForUidCache();
         }
     }
 

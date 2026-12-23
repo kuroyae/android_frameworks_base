@@ -604,9 +604,10 @@ public class ComputerEngine implements Computer {
 
         if (!resolveForStart && Intent.ACTION_MAIN.equals(intent.getAction())
                 && intent.hasCategory(Intent.CATEGORY_LAUNCHER) && restrictAppList(filterCallingUid)) {
+            final int ownerUid = getAppListOwner(filterCallingUid);
             list = new ArrayList<>(list);
             list.removeIf(r -> r.activityInfo != null
-                    && r.activityInfo.applicationInfo.uid != filterCallingUid
+                    && r.activityInfo.applicationInfo.uid != ownerUid
                     && HiddenAppPolicy.contains(userId, r.activityInfo.packageName));
         }
         return skipPostResolution ? list : applyPostResolutionFilter(
@@ -1896,7 +1897,15 @@ public class ComputerEngine implements Computer {
         return getInstalledPackagesBody(flags, userId, callingUid);
     }
 
+    /** Isolated and SDK sandbox processes get the same view as the app they belong to. */
+    private int getAppListOwner(int uid) {
+        if (Process.isIsolated(uid)) return getIsolatedOwner(uid);
+        if (Process.isSdkSandboxUid(uid)) return Process.getAppUidForSdkSandboxUid(uid);
+        return uid;
+    }
+
     private boolean restrictAppList(int uid) {
+        uid = getAppListOwner(uid);
         if (!UserHandle.isApp(uid)) return false;
         Object caller = mSettings.getSettingBase(UserHandle.getAppId(uid));
         if (caller instanceof PackageStateInternal) {
@@ -1980,7 +1989,8 @@ public class ComputerEngine implements Computer {
             }
         }
         if (restrictAppList(callingUid)) {
-            list.removeIf(info -> info.applicationInfo != null && info.applicationInfo.uid != callingUid
+            final int ownerUid = getAppListOwner(callingUid);
+            list.removeIf(info -> info.applicationInfo != null && info.applicationInfo.uid != ownerUid
                     && HiddenAppPolicy.contains(userId, info.packageName));
         }
         return new ParceledListSlice<>(list);
@@ -2844,7 +2854,7 @@ public class ComputerEngine implements Computer {
             return false;
         }
         final SettingBase callingPs = mSettings.getSettingBase(UserHandle.getAppId(callingUid));
-        if (mService.mArrowAppVisibility.shouldFilter(userId, callingUid, callingPs, ps)) {
+        if (ArrowAppVisibility.shouldFilter(userId, callingUid, callingPs, ps)) {
             return true;
         }
         if (callerIsInstantApp) {
@@ -4878,7 +4888,8 @@ public class ComputerEngine implements Computer {
         }
 
         if (restrictAppList(callingUid)) {
-            list.removeIf(info -> info.uid != callingUid
+            final int ownerUid = getAppListOwner(callingUid);
+            list.removeIf(info -> info.uid != ownerUid
                     && HiddenAppPolicy.contains(userId, info.packageName));
         }
         return list;
