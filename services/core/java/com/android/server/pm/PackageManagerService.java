@@ -4910,9 +4910,13 @@ public class PackageManagerService implements PackageSender, TestUtilityService 
                 final List<String> packageNames = changedPackages.getPackageNames();
                 for (int index = packageNames.size() - 1; index >= 0; index--) {
                     // Filter out the changes if the calling package should not be able to see it.
+                    final String packageName = packageNames.get(index);
                     final PackageStateInternal packageState =
-                            snapshot.getPackageStateInternal(packageNames.get(index));
-                    if (snapshot.shouldFilterApplication(packageState, callingUid, userId)) {
+                            snapshot.getPackageStateInternal(packageName);
+                    // Uninstalled packages have no state, so hidden ones need a check by name.
+                    if (snapshot.shouldFilterApplication(packageState, callingUid, userId)
+                            || AppsFilterBase.shouldHideFromUid(
+                                    snapshot, callingUid, packageName)) {
                         packageNames.remove(index);
                     }
                 }
