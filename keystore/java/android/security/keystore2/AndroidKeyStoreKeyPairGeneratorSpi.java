@@ -711,8 +711,8 @@ public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGenerato
                     && !mSpec.isStrongBoxBacked()
                     && (mKeymasterAlgorithm == KeymasterDefs.KM_ALGORITHM_EC
                         || mKeymasterAlgorithm == KeymasterDefs.KM_ALGORITHM_RSA)
-                    && !mEntryAlias.startsWith("TrickyStoreTeeCheck")
-                    && !mEntryAlias.startsWith("trickystore_attestation_key");
+                    && !"TrickyStoreTeeCheck".equals(mEntryAlias)
+                    && !"trickystore_attestation_key".equals(mEntryAlias);
             if (eligible) {
                 try {
                     if (ActivityThread.getPackageManager() != null) {

@@ -350,7 +350,7 @@ public final class CertificateHacker {
         }
 
         byte[] bootHash = rootOfTrustOctet(originalRootOfTrust, 3);
-        if (AttestationUtils.isNullOrZeroBootKey(bootHash)) {
+        if (bootHash == null) {
             bootHash = AttestationUtils.getBootHash();
         }
 
